@@ -16,7 +16,6 @@ interface Props {
   userRole: UserRole;
   photoURL?: string;
   onOpenFullCalendar: () => void;
-  onReconnectDrive: () => Promise<void>;
   onSignOut: () => void;
 }
 
@@ -41,7 +40,6 @@ export const ProjectTimelineView: React.FC<Props> = ({
   userRole,
   photoURL,
   onOpenFullCalendar,
-  onReconnectDrive,
   onSignOut,
 }) => {
   const getMemberName = (id: string) =>
@@ -138,7 +136,6 @@ export const ProjectTimelineView: React.FC<Props> = ({
             userRole={userRole}
             photoURL={photoURL}
             onOpenFullCalendar={onOpenFullCalendar}
-            onReconnectDrive={onReconnectDrive}
             onSignOut={onSignOut}
           />
         </div>

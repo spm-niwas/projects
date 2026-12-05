@@ -3,6 +3,8 @@ import { capitalizeFirstLetter } from '../../lib/utils';
 import type { EmailTemplate, PortalItem, UserRole, WorkspaceUser } from '../../types/portal';
 
 interface AddUserModalProps {
+  defaultRole?: 'Admin' | 'User';
+  lockRole?: boolean;
   onClose: () => void;
   onSubmit: (payload: {
     name: string;
@@ -12,10 +14,15 @@ interface AddUserModalProps {
   }) => Promise<void>;
 }
 
-export const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSubmit }) => {
+export const AddUserModal: React.FC<AddUserModalProps> = ({
+  defaultRole = 'User',
+  lockRole = false,
+  onClose,
+  onSubmit,
+}) => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState<'Admin' | 'User'>('User');
+  const [role, setRole] = useState<'Admin' | 'User'>(defaultRole);
   const [sendWelcome, setSendWelcome] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -43,7 +50,9 @@ export const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSubmit })
         className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-md p-6 space-y-4"
       >
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h2 className="text-base font-extrabold text-slate-900">Add Workspace User</h2>
+          <h2 className="text-base font-extrabold text-slate-900">
+            {lockRole && defaultRole === 'Admin' ? 'Add Workspace Admin' : 'Add Workspace User'}
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -80,8 +89,9 @@ export const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSubmit })
             <label className="block font-bold text-slate-700 mb-1">Permission Role *</label>
             <select
               value={role}
+              disabled={lockRole}
               onChange={(e) => setRole(e.target.value as 'Admin' | 'User')}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-70"
             >
               <option value="User">User (Standard Member)</option>
               <option value="Admin">Admin</option>
@@ -113,7 +123,11 @@ export const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSubmit })
             disabled={saving}
             className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold disabled:opacity-50"
           >
-            {saving ? 'Adding...' : 'Add User'}
+            {saving
+              ? 'Adding...'
+              : lockRole && defaultRole === 'Admin'
+              ? 'Add Admin'
+              : 'Add User'}
           </button>
         </div>
       </form>

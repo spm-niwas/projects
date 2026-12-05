@@ -18,7 +18,6 @@ interface Props {
   onOpenEditUser: (user: WorkspaceUser) => void;
   onOpenRemoveUser: (user: WorkspaceUser) => void;
   onOpenWelcomeEmail: (user: WorkspaceUser) => void;
-  onToggleTaskletAccess: (user: WorkspaceUser, enabled: boolean) => Promise<void>;
 }
 
 export const UsersView: React.FC<Props> = ({
@@ -29,14 +28,11 @@ export const UsersView: React.FC<Props> = ({
   onOpenEditUser,
   onOpenRemoveUser,
   onOpenWelcomeEmail,
-  onToggleTaskletAccess,
 }) => {
   const [subTab, setSubTab] = useState<UsersSubTab>('all');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [togglingId, setTogglingId] = useState<string | null>(null);
 
-  const isSuperAdmin = currentUserRole === 'Super Admin';
   const canManageUsers = currentUserRole === 'Admin' || currentUserRole === 'Super Admin';
 
   const activeItemsByNodal = useMemo(() => {
@@ -115,24 +111,6 @@ export const UsersView: React.FC<Props> = ({
           >
             Usage History
           </button>
-          {isSuperAdmin && (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={subTab === 'tasklet'}
-              onClick={() => {
-                setSubTab('tasklet');
-                setPage(1);
-              }}
-              className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm transition-all ${
-                subTab === 'tasklet'
-                  ? 'font-extrabold bg-white text-slate-900 shadow-xs'
-                  : 'font-semibold text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Tasklet
-            </button>
-          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 flex-1 justify-end min-w-[240px]">
@@ -325,77 +303,6 @@ export const UsersView: React.FC<Props> = ({
             pageSize={PAGE_SIZE}
             onPageChange={setPage}
           />
-        </div>
-      )}
-
-      {/* TASKLET ACCESS TAB (SUPER ADMIN ONLY) */}
-      {subTab === 'tasklet' && isSuperAdmin && (
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col">
-          <div className="px-5 py-3.5 bg-indigo-50/60 border-b border-indigo-100 text-xs text-indigo-900">
-            Enabling Tasklet access for a member automatically grants lightweight Tasklet workspace
-            visibility and dispatches a notification email via Apps Script.
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  <th className="py-3 px-4">Officer</th>
-                  <th className="py-3 px-4">Role</th>
-                  <th className="py-3 px-4 text-right">Tasklet Access</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                {sortedFilteredUsers.map((u) => {
-                  const isAlwaysEnabled = u.role === 'Super Admin' || u.role === 'Admin';
-                  const checked = isAlwaysEnabled || Boolean(u.taskletEnabled);
-                  return (
-                    <tr key={u.id} className="hover:bg-slate-50/70">
-                      <td className="py-3 px-4">
-                        <div className="font-bold text-slate-900">{u.name}</div>
-                        <div className="text-[11px] text-slate-500 font-mono">{u.email}</div>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${getRoleBadgeCls(
-                            u.role
-                          )}`}
-                        >
-                          {u.role}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        {isAlwaysEnabled ? (
-                          <span className="text-xs font-semibold text-emerald-700">
-                            Always Enabled ({u.role})
-                          </span>
-                        ) : (
-                          <label className="inline-flex items-center gap-2 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              disabled={togglingId === u.id}
-                              onChange={async (e) => {
-                                setTogglingId(u.id);
-                                try {
-                                  await onToggleTaskletAccess(u, e.target.checked);
-                                } finally {
-                                  setTogglingId(null);
-                                }
-                              }}
-                              className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
-                            />
-                            <span className="text-xs font-semibold text-slate-700">
-                              {checked ? 'Enabled' : 'Disabled'}
-                            </span>
-                          </label>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
         </div>
       )}
     </section>

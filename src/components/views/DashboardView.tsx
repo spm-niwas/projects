@@ -21,26 +21,26 @@ export const DashboardView: React.FC<Props> = ({ items, members, onOpenItem }) =
   const [statusFilter, setStatusFilter] = useState<'Active' | 'All' | 'Completed' | 'Abandoned'>('Active');
   const [page, setPage] = useState(1);
 
-  const nonTasklets = useMemo(
-    () => items.filter((i) => i.type !== 'Tasklet'),
+  const projectAndTasks = useMemo(
+    () => items.filter((i) => i.type === 'Project' || i.type === 'Task'),
     [items]
   );
 
   const projectsCount = useMemo(
-    () => nonTasklets.filter((i) => i.type === 'Project' && i.status === 'Active').length,
-    [nonTasklets]
+    () => projectAndTasks.filter((i) => i.type === 'Project' && i.status === 'Active').length,
+    [projectAndTasks]
   );
   const completedProjectsCount = useMemo(
-    () => nonTasklets.filter((i) => i.type === 'Project' && i.status === 'Completed').length,
-    [nonTasklets]
+    () => projectAndTasks.filter((i) => i.type === 'Project' && i.status === 'Completed').length,
+    [projectAndTasks]
   );
   const tasksCount = useMemo(
-    () => nonTasklets.filter((i) => i.type === 'Task' && i.status === 'Active').length,
-    [nonTasklets]
+    () => projectAndTasks.filter((i) => i.type === 'Task' && i.status === 'Active').length,
+    [projectAndTasks]
   );
   const completedTasksCount = useMemo(
-    () => nonTasklets.filter((i) => i.type === 'Task' && i.status === 'Completed').length,
-    [nonTasklets]
+    () => projectAndTasks.filter((i) => i.type === 'Task' && i.status === 'Completed').length,
+    [projectAndTasks]
   );
 
   const getMemberName = (id: string) =>
@@ -48,7 +48,7 @@ export const DashboardView: React.FC<Props> = ({ items, members, onOpenItem }) =
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return nonTasklets
+    return projectAndTasks
       .filter((i) => {
         if (typeRadio !== 'All' && i.type !== typeRadio) return false;
         if (statusFilter !== 'All' && i.status !== statusFilter) return false;
@@ -66,7 +66,7 @@ export const DashboardView: React.FC<Props> = ({ items, members, onOpenItem }) =
         if (aDue !== bDue) return aDue.localeCompare(bDue);
         return getItemCreatedTimestamp(a).localeCompare(getItemCreatedTimestamp(b));
       });
-  }, [nonTasklets, typeRadio, statusFilter, search, members]);
+  }, [projectAndTasks, typeRadio, statusFilter, search, members]);
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);

@@ -11,7 +11,6 @@
         "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 180 },
         "emailLower": { "type": "string", "minLength": 3, "maxLength": 180 },
         "role": { "type": "string", "enum": ["Super Admin", "Admin", "User"] },
-        "taskletEnabled": { "type": "boolean" },
         "lastLogin": { "type": "string", "maxLength": 32 },
         "lastActive": { "type": "string", "maxLength": 32 },
         "usageHoursLast30Days": { "type": "number" },
@@ -19,7 +18,7 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "uid", "name", "email", "emailLower", "role", "taskletEnabled", "lastLogin", "lastActive", "usageHoursLast30Days", "workspaceTag", "createdAt", "updatedAt"]
+      "required": ["id", "uid", "name", "email", "emailLower", "role", "lastLogin", "lastActive", "usageHoursLast30Days", "workspaceTag", "createdAt", "updatedAt"]
     },
     "DirectoryMember": {
       "title": "DirectoryMember",
@@ -29,21 +28,20 @@
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "name": { "type": "string", "minLength": 1, "maxLength": 120 },
         "role": { "type": "string", "enum": ["Super Admin", "Admin", "User"] },
-        "taskletEnabled": { "type": "boolean" },
         "workspaceTag": { "type": "string", "enum": ["spm_niwas"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "name", "role", "taskletEnabled", "workspaceTag", "createdAt", "updatedAt"]
+      "required": ["id", "name", "role", "workspaceTag", "createdAt", "updatedAt"]
     },
     "PortalItem": {
       "title": "PortalItem",
-      "description": "Unified Project, Task, or Tasklet record with documents, progress updates, sub-tasks, timeline activities, and audit history.",
+      "description": "Unified Project or Task record with documents, progress updates, sub-tasks, timeline activities, and audit history.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "type": { "type": "string", "enum": ["Project", "Task", "Tasklet"] },
-        "status": { "type": "string", "enum": ["Active", "Completed", "Abandoned", "Closed"] },
+        "type": { "type": "string", "enum": ["Project", "Task"] },
+        "status": { "type": "string", "enum": ["Active", "Completed", "Abandoned"] },
         "title": { "type": "string", "minLength": 1, "maxLength": 240 },
         "description": { "type": "string", "maxLength": 8000 },
         "nodalId": { "type": "string", "maxLength": 128 },
@@ -137,7 +135,7 @@
     },
     "/items/{itemId}": {
       "schema": { "$ref": "#/entities/PortalItem" },
-      "description": "Workspace Projects, Tasks, and Tasklets with bounded nested documents, updates, and sub-tasks."
+      "description": "Workspace Projects and Tasks with bounded nested documents, updates, and sub-tasks."
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/WorkspaceSetting" },

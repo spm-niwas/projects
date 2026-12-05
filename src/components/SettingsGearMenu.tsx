@@ -5,7 +5,6 @@ import {
   SPM_NIWAS_CALENDAR_2026,
   WEEKDAY_HEADERS_MON,
 } from '../data/calendar2026';
-import { getInMemoryDriveToken } from '../lib/firebase';
 import { formatDateDDMMYY } from '../lib/utils';
 import type { UserRole } from '../types/portal';
 
@@ -15,10 +14,12 @@ interface Props {
   userRole: UserRole;
   photoURL?: string;
   onOpenFullCalendar: () => void;
-  onReconnectDrive: () => Promise<void>;
   onSignOut: () => void;
   compact?: boolean;
 }
+
+const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
 export const SettingsGearMenu: React.FC<Props> = ({
   userName,
@@ -26,12 +27,16 @@ export const SettingsGearMenu: React.FC<Props> = ({
   userRole,
   photoURL,
   onOpenFullCalendar,
-  onReconnectDrive,
   onSignOut,
   compact = false,
 }) => {
-  const [open, setOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<'calendar' | 'profile' | null>(null);
+  const [photoError, setPhotoError] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setPhotoError(false);
+  }, [photoURL]);
 
   const now = new Date();
   const displayYear = 2026;
@@ -41,7 +46,7 @@ export const SettingsGearMenu: React.FC<Props> = ({
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false);
+        setOpenMenu(null);
       }
     };
     document.addEventListener('click', onDocClick);
@@ -53,6 +58,7 @@ export const SettingsGearMenu: React.FC<Props> = ({
   const daysInMonth = new Date(displayYear, miniMonth + 1, 0).getDate();
   const pad = (n: number) => String(n).padStart(2, '0');
   const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const formattedDayDate = `${WEEKDAY_SHORT[now.getDay()]}, ${now.getDate()} ${MONTH_SHORT[now.getMonth()]} ${now.getFullYear()}`;
 
   // Next upcoming Gazetted or Restricted holiday in 2026
   const allHolidays = [
@@ -69,27 +75,47 @@ export const SettingsGearMenu: React.FC<Props> = ({
   ].sort((a, b) => a.date.localeCompare(b.date));
 
   const nextHoliday = allHolidays.find((h) => h.date >= todayStr) || allHolidays[0];
-  const hasDriveToken = Boolean(getInMemoryDriveToken());
 
-  const roleBadgeCls =
+  const roleTextCls =
     userRole === 'Super Admin'
-      ? 'bg-purple-100 text-purple-800'
+      ? 'text-purple-700'
       : userRole === 'Admin'
-      ? 'bg-indigo-100 text-indigo-800'
-      : 'bg-slate-100 text-slate-700';
+      ? 'text-indigo-700'
+      : 'text-slate-700';
 
   return (
-    <div ref={wrapRef} className="relative">
+    <div ref={wrapRef} className="relative flex items-center gap-2">
+      {/* Greeting + Day, Date trigger on the left of the gear */}
       <button
         type="button"
         onClick={(e) => {
           e.stopPropagation();
-          setOpen((v) => !v);
+          setOpenMenu((prev) => (prev === 'calendar' ? null : 'calendar'));
         }}
-        title="User Profile & Session"
+        title="Open Monthly Calendar"
+        className={`${
+          compact ? 'px-2 py-1' : 'px-2.5 py-1.5'
+        } rounded-xl hover:bg-slate-100 text-right transition-colors max-w-[180px] sm:max-w-[230px] cursor-pointer`}
+      >
+        <div className="text-xs font-bold text-slate-900 truncate leading-tight">
+          Hi {userName}
+        </div>
+        <div className="text-[11px] font-medium text-slate-500 truncate leading-tight mt-0.5">
+          {formattedDayDate}
+        </div>
+      </button>
+
+      {/* Profile Gear Button */}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpenMenu((prev) => (prev === 'profile' ? null : 'profile'));
+        }}
+        title="User Profile"
         className={`${
           compact ? 'p-2' : 'p-2.5'
-        } rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors`}
+        } rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer`}
       >
         <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
           <path
@@ -101,53 +127,12 @@ export const SettingsGearMenu: React.FC<Props> = ({
         </svg>
       </button>
 
-      {open && (
+      {/* Monthly Calendar Popover (opened from Hi [name] / date click) */}
+      {openMenu === 'calendar' && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-slate-200 p-4 z-50 space-y-3"
+          className="absolute right-0 top-full mt-2 w-80 bg-white rounded-2xl shadow-xl border border-slate-200 p-3.5 z-50"
         >
-          <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
-            {photoURL ? (
-              <img
-                src={photoURL}
-                alt={userName}
-                className="w-10 h-10 rounded-full object-cover border border-slate-200 flex-shrink-0"
-                referrerPolicy="no-referrer"
-              />
-            ) : (
-              <div className="w-10 h-10 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-extrabold text-sm flex-shrink-0">
-                {userName.charAt(0).toUpperCase()}
-              </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-extrabold text-slate-900 truncate">{userName}</div>
-              <div className="text-[11px] text-slate-500 truncate">{userEmail}</div>
-              <span className={`inline-flex mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${roleBadgeCls}`}>
-                {userRole}
-              </span>
-            </div>
-          </div>
-
-          {/* Google Drive Connection Indicator */}
-          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
-            <div className="min-w-0">
-              <div className="font-bold text-slate-800">Google Drive</div>
-              <div className="text-[10px] text-slate-500">
-                {hasDriveToken ? 'Authorized in session' : 'Reconnect required for uploads'}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                void onReconnectDrive();
-              }}
-              className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 text-[11px] font-bold text-slate-700 transition-colors"
-            >
-              {hasDriveToken ? 'Refresh' : 'Connect'}
-            </button>
-          </div>
-
-          {/* Mini 2026 Office Calendar */}
           <div className="rounded-xl border border-slate-200/80 p-3 bg-slate-50/50 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold text-slate-800">
@@ -220,7 +205,7 @@ export const SettingsGearMenu: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => {
-                setOpen(false);
+                setOpenMenu(null);
                 onOpenFullCalendar();
               }}
               className="w-full py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xs font-bold transition-colors"
@@ -228,17 +213,52 @@ export const SettingsGearMenu: React.FC<Props> = ({
               Open Full 2026 Calendar
             </button>
           </div>
+        </div>
+      )}
 
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              onSignOut();
-            }}
-            className="w-full py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-colors"
-          >
-            Sign Out
-          </button>
+      {/* User Profile Popover (opened from gear button — no calendar) */}
+      {openMenu === 'profile' && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="absolute right-0 top-full mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 p-3 z-50"
+        >
+          <div className="flex items-center gap-2.5 pb-2.5 border-b border-slate-100">
+            {photoURL && !photoError ? (
+              <img
+                src={photoURL}
+                alt={userName}
+                onError={() => setPhotoError(true)}
+                className="w-11 h-11 rounded-full object-cover border border-slate-200 flex-shrink-0"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <div className="w-11 h-11 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-extrabold text-sm flex-shrink-0 border border-indigo-200">
+                {userName.charAt(0).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="text-xs font-bold text-slate-900 truncate">{userName}</div>
+              <div className="text-xs font-normal text-slate-600 truncate">{userEmail}</div>
+              <div className={`text-xs font-semibold truncate ${roleTextCls}`}>{userRole}</div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setOpenMenu(null);
+                onSignOut();
+              }}
+              title="Sign Out"
+              aria-label="Sign Out"
+              className="w-8 h-8 rounded-full flex items-center justify-center bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition-colors cursor-pointer"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5.636 5.636a9 9 0 1012.728 0M12 3v9" />
+              </svg>
+            </button>
+          </div>
         </div>
       )}
     </div>

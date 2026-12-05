@@ -21,7 +21,6 @@ import { Sidebar } from './components/Sidebar';
 import { Toast } from './components/Toast';
 import {
   ItemCreateModal,
-  TaskletCreateModal,
   TimelineActivityModal,
 } from './components/modals/CreateModals';
 import {
@@ -38,13 +37,13 @@ import {
   LifecycleActionModal,
   TaskDeadlineModal,
 } from './components/modals/WorkflowModals';
+import { AdminsView } from './components/views/AdminsView';
 import { DashboardView } from './components/views/DashboardView';
 import { EmailAiView } from './components/views/EmailAiView';
 import { ItemDetailsView } from './components/views/ItemDetailsView';
 import { OfficeCalendarView } from './components/views/OfficeCalendarView';
 import { ProjectTimelineView } from './components/views/ProjectTimelineView';
 import { ProjectsView } from './components/views/ProjectsView';
-import { TaskletsView } from './components/views/TaskletsView';
 import { TasksView } from './components/views/TasksView';
 import { UsersView } from './components/views/UsersView';
 import { dispatchAppsScriptEmailRelay } from './lib/api';
@@ -67,7 +66,6 @@ import {
   formatNowTimestamp,
   formatTodayISO,
   generateId,
-  getTaskletBucket,
 } from './lib/utils';
 import {
   BOOTSTRAP_SUPER_ADMIN_EMAIL,
@@ -125,7 +123,6 @@ function PortalShell() {
 
   // Modal States
   const [createModalKind, setCreateModalKind] = useState<'Project' | 'Task' | null>(null);
-  const [showTaskletModal, setShowTaskletModal] = useState(false);
   const [showTimelineActivityModal, setShowTimelineActivityModal] = useState(false);
   const [deadlineModalItemId, setDeadlineModalItemId] = useState<string | null>(null);
   const [lifecycleModal, setLifecycleModal] = useState<{
@@ -133,7 +130,10 @@ function PortalShell() {
     action: 'Completed' | 'Abandoned' | 'Reopen';
   } | null>(null);
   const [convertModalItemId, setConvertModalItemId] = useState<string | null>(null);
-  const [showAddUserModal, setShowAddUserModal] = useState(false);
+  const [addUserModalConfig, setAddUserModalConfig] = useState<{
+    defaultRole: 'Admin' | 'User';
+    lockRole: boolean;
+  } | null>(null);
   const [editUserTarget, setEditUserTarget] = useState<WorkspaceUser | null>(null);
   const [removeUserTarget, setRemoveUserTarget] = useState<WorkspaceUser | null>(null);
   const [welcomeEmailTarget, setWelcomeEmailTarget] = useState<WorkspaceUser | null>(null);
@@ -250,7 +250,6 @@ function PortalShell() {
     currentUser?.role === 'Super Admin' ||
     currentUser?.emailLower === BOOTSTRAP_SUPER_ADMIN_EMAIL;
   const isAdmin = isSuperAdmin || currentUser?.role === 'Admin';
-  const canAccessTasklets = isAdmin || Boolean(currentUser?.taskletEnabled);
 
   // Realtime Firestore Listeners (strictly scoped to match firestore.rules)
   useEffect(() => {
@@ -302,19 +301,18 @@ function PortalShell() {
       )
     );
 
-    // 4. Items (MUST filter type in ['Project', 'Task'] when !canAccessTasklets per firestore.rules)
-    const itemsQ = canAccessTasklets
-      ? query(collection(db, 'items'), where('workspaceTag', '==', WORKSPACE_TAG))
-      : query(
-          collection(db, 'items'),
-          where('workspaceTag', '==', WORKSPACE_TAG),
-          where('type', 'in', ['Project', 'Task'])
-        );
+    // 4. Items (Projects and Tasks)
+    const itemsQ = query(
+      collection(db, 'items'),
+      where('workspaceTag', '==', WORKSPACE_TAG)
+    );
     unsubs.push(
       onSnapshot(
         itemsQ,
         (snap) => {
-          const list = snap.docs.map((d) => d.data() as PortalItem);
+          const list = snap.docs
+            .map((d) => d.data() as PortalItem)
+            .filter((item) => item.type === 'Project' || item.type === 'Task');
           setItems(list);
         },
         (err) => console.error('Items listener error:', err)
@@ -396,7 +394,7 @@ function PortalShell() {
     return () => {
       unsubs.forEach((fn) => fn());
     };
-  }, [firebaseUser?.uid, currentUser?.id, isAdmin, canAccessTasklets]);
+  }, [firebaseUser?.uid, currentUser?.id, isAdmin]);
 
   // Sign-In / Reconnect Drive / Sign-Out
   const handleSignIn = async () => {
@@ -557,22 +555,16 @@ function PortalShell() {
 
   // Counts for Sidebar
   const counts = useMemo(() => {
-    const activeNonTasklets = items.filter(
-      (i) => i.type !== 'Tasklet' && i.status === 'Active'
+    const activeItems = items.filter(
+      (i) => (i.type === 'Project' || i.type === 'Task') && i.status === 'Active'
     );
-    const activeProjects = activeNonTasklets.filter((i) => i.type === 'Project').length;
-    const activeTasks = activeNonTasklets.filter((i) => i.type === 'Task').length;
-    const activeTasklets = items.filter((i) => {
-      if (i.type !== 'Tasklet') return false;
-      const b = getTaskletBucket(i);
-      return b === 'Active' || b === 'Overdue';
-    }).length;
+    const activeProjects = activeItems.filter((i) => i.type === 'Project').length;
+    const activeTasks = activeItems.filter((i) => i.type === 'Task').length;
     const pendingProposals = emailProposals.filter((p) => p.status === 'Pending').length;
     return {
-      overview: activeNonTasklets.length,
+      overview: activeItems.length,
       projects: activeProjects,
       tasks: activeTasks,
-      tasklets: activeTasklets,
       proposals: pendingProposals,
     };
   }, [items, emailProposals]);
@@ -634,54 +626,6 @@ function PortalShell() {
     }
   };
 
-  const handleCreateTasklet = async (payload: {
-    description: string;
-    dueDate: string;
-    deadlineTime: string;
-    nodalId: string;
-  }) => {
-    if (!firebaseUser || !currentUser) return;
-    const id = generateId('tlet');
-    const nowTs = formatNowTimestamp();
-    const shortTitle =
-      payload.description.length > 90
-        ? `${payload.description.slice(0, 87)}...`
-        : payload.description;
-    const newTasklet: Omit<PortalItem, 'createdAt' | 'updatedAt'> = {
-      id,
-      type: 'Tasklet',
-      status: 'Active',
-      title: shortTitle,
-      description: payload.description,
-      nodalId: payload.nodalId,
-      reportingUserId: '',
-      memberIds: [],
-      dueDate: payload.dueDate,
-      deadlineTime: payload.deadlineTime,
-      createdDate: formatTodayISO(),
-      lastChanged: nowTs,
-      abandonReason: '',
-      documents: [],
-      updates: [],
-      subTasks: [],
-      timelineActivities: [],
-      history: [{ timestamp: nowTs, action: 'Tasklet created', by: currentUser.name }],
-      createdBy: firebaseUser.uid,
-      createdByName: currentUser.name,
-      workspaceTag: WORKSPACE_TAG,
-    };
-    try {
-      await setDoc(doc(db, 'items', id), {
-        ...newTasklet,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      showToast('Tasklet created.');
-    } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, `items/${id}`);
-    }
-  };
-
   // Item Mutation Helpers
   const updateItemFields = async (
     itemId: string,
@@ -707,34 +651,6 @@ function PortalShell() {
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `items/${itemId}`);
     }
-  };
-
-  const handleSaveTaskletDescription = async (taskletId: string, desc: string) => {
-    const shortTitle = desc.length > 90 ? `${desc.slice(0, 87)}...` : desc || 'Tasklet';
-    await updateItemFields(taskletId, { description: desc, title: shortTitle });
-  };
-
-  const handleRequestTaskletAction = (tasklet: PortalItem, action: 'close' | 'abandon') => {
-    setConfirmState({
-      title: action === 'close' ? 'Close Tasklet' : 'Abandon Tasklet',
-      message:
-        action === 'close'
-          ? `Mark Tasklet "${tasklet.title}" as Closed?`
-          : `Mark Tasklet "${tasklet.title}" as Abandoned?`,
-      confirmLabel: action === 'close' ? 'Close Tasklet' : 'Abandon Tasklet',
-      danger: action === 'abandon',
-      onConfirm: async () => {
-        await updateItemFields(
-          tasklet.id,
-          {
-            status: action === 'close' ? 'Closed' : 'Abandoned',
-            description: tasklet.description,
-          },
-          action === 'close' ? 'Tasklet closed' : 'Tasklet abandoned'
-        );
-        showToast(action === 'close' ? 'Tasklet closed.' : 'Tasklet marked Abandoned.');
-      },
-    });
   };
 
   const handleRequestSaveManagement = (
@@ -820,7 +736,6 @@ function PortalShell() {
       email: payload.email,
       emailLower: payload.email.toLowerCase(),
       role: payload.role,
-      taskletEnabled: payload.role === 'Admin',
       lastLogin: '',
       lastActive: '',
       usageHoursLast30Days: 0,
@@ -832,7 +747,6 @@ function PortalShell() {
       id,
       name: payload.name,
       role: payload.role,
-      taskletEnabled: payload.role === 'Admin',
       workspaceTag: WORKSPACE_TAG,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -881,7 +795,6 @@ function PortalShell() {
         email: next.email,
         emailLower: next.email.toLowerCase(),
         role: next.role,
-        taskletEnabled: user.taskletEnabled,
         lastLogin: user.lastLogin || '',
         lastActive: user.lastActive || '',
         usageHoursLast30Days: user.usageHoursLast30Days || 0,
@@ -893,7 +806,6 @@ function PortalShell() {
         id: newId,
         name: next.name,
         role: next.role,
-        taskletEnabled: user.taskletEnabled,
         workspaceTag: WORKSPACE_TAG,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -961,33 +873,6 @@ function PortalShell() {
     }
   };
 
-  const handleToggleTaskletAccess = async (user: WorkspaceUser, enabled: boolean) => {
-    const batch = writeBatch(db);
-    batch.update(doc(db, 'users', user.id), {
-      taskletEnabled: enabled,
-      updatedAt: serverTimestamp(),
-    });
-    batch.update(doc(db, 'directory', user.id), {
-      taskletEnabled: enabled,
-      updatedAt: serverTimestamp(),
-    });
-    try {
-      await batch.commit();
-      showToast(
-        `Tasklet access ${enabled ? 'enabled' : 'disabled'} for ${user.name}.`
-      );
-      if (enabled) {
-        void sendTemplateEmailToUser('tpl-tasklet-access', {
-          name: user.name,
-          email: user.email,
-          role: user.role,
-        });
-      }
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `users/${user.id}`);
-    }
-  };
-
   // Effective Role View State (drives Login Screen / User / Admin / Super Admin floating switcher)
   const maxAllowedRole: 'Super Admin' | 'Admin' | 'User' | 'signed-out' =
     firebaseUser && currentUser
@@ -1014,16 +899,26 @@ function PortalShell() {
       : activeViewMode;
   const effectiveIsSuperAdmin = effectiveRole === 'Super Admin';
   const effectiveIsAdmin = effectiveIsSuperAdmin || effectiveRole === 'Admin';
-  const effectiveCanAccessTasklets =
-    effectiveIsAdmin || Boolean(currentUser?.taskletEnabled);
 
   useEffect(() => {
-    if ((activeTab === 'nodals' || activeTab === 'email-settings') && !effectiveIsAdmin) {
-      setActiveTab('overview');
-    } else if (activeTab === 'tasklets' && !effectiveCanAccessTasklets) {
-      setActiveTab('overview');
+    if (effectiveIsSuperAdmin) {
+      if (
+        activeTab === 'overview' ||
+        activeTab === 'projects' ||
+        activeTab === 'tasks' ||
+        activeTab === 'details' ||
+        activeTab === 'timeline'
+      ) {
+        setActiveTab('admins');
+      }
+    } else {
+      if (activeTab === 'admins') {
+        setActiveTab('overview');
+      } else if ((activeTab === 'nodals' || activeTab === 'email-settings') && !effectiveIsAdmin) {
+        setActiveTab('overview');
+      }
     }
-  }, [activeTab, effectiveIsAdmin, effectiveCanAccessTasklets]);
+  }, [activeTab, effectiveIsAdmin, effectiveIsSuperAdmin]);
 
   const handleSelectRoleMode = (mode: RoleSwitcherMode) => {
     setRoleViewOverride(mode);
@@ -1082,7 +977,6 @@ function PortalShell() {
           email: 'preview@spmniwas.in',
           emailLower: 'preview@spmniwas.in',
           role: effectiveRole,
-          taskletEnabled: effectiveCanAccessTasklets,
           lastLogin: '',
           lastActive: '',
           usageHoursLast30Days: 0,
@@ -1114,17 +1008,13 @@ function PortalShell() {
         onSelectTab={(tab) => setActiveTab(tab)}
         counts={counts}
         canManageUsers={effectiveIsAdmin}
-        canAccessTasklets={effectiveCanAccessTasklets}
+        isSuperAdmin={effectiveIsSuperAdmin}
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
         <Header
           activeTab={activeTab}
           canDirectCreate={effectiveIsAdmin}
-          canAccessTasklets={effectiveCanAccessTasklets}
-          onOpenAddTasklet={() => {
-            if (guardAuthenticatedWrite()) setShowTaskletModal(true);
-          }}
           onOpenAddTask={() => {
             if (guardAuthenticatedWrite()) setCreateModalKind('Task');
           }}
@@ -1139,7 +1029,6 @@ function PortalShell() {
             if (activeTab !== 'calendar') setPreviousTab(activeTab);
             setActiveTab('calendar');
           }}
-          onReconnectDrive={handleReconnectDrive}
           onSignOut={() => void handleSignOut()}
         />
 
@@ -1168,17 +1057,12 @@ function PortalShell() {
             />
           )}
 
-          {activeTab === 'tasklets' && effectiveCanAccessTasklets && (
-            <TaskletsView
-              items={items}
-              onSaveTaskletDescription={handleSaveTaskletDescription}
-              onRequestTaskletAction={handleRequestTaskletAction}
-              onShowToast={showToast}
-            />
-          )}
-
           {activeTab === 'calendar' && (
-            <OfficeCalendarView onBack={() => setActiveTab(previousTab || 'overview')} />
+            <OfficeCalendarView
+              onBack={() =>
+                setActiveTab(previousTab || (effectiveIsSuperAdmin ? 'admins' : 'overview'))
+              }
+            />
           )}
 
           {activeTab === 'details' && selectedItem && (
@@ -1208,7 +1092,6 @@ function PortalShell() {
                 setPreviousTab('details');
                 setActiveTab('calendar');
               }}
-              onReconnectDrive={handleReconnectDrive}
               onDriveAuthRequired={() => setShowDriveAuthModal(true)}
               onSignOut={() => void handleSignOut()}
               onUpdateTitle={async (itemId, nextTitle) => {
@@ -1319,8 +1202,21 @@ function PortalShell() {
                 setPreviousTab('timeline');
                 setActiveTab('calendar');
               }}
-              onReconnectDrive={handleReconnectDrive}
               onSignOut={() => void handleSignOut()}
+            />
+          )}
+
+          {activeTab === 'admins' && effectiveIsSuperAdmin && (
+            <AdminsView
+              users={workspaceUsers}
+              onOpenAddAdmin={() => {
+                if (guardAuthenticatedWrite()) {
+                  setAddUserModalConfig({ defaultRole: 'Admin', lockRole: true });
+                }
+              }}
+              onOpenEditUser={(u) => setEditUserTarget(u)}
+              onOpenRemoveUser={(u) => setRemoveUserTarget(u)}
+              onOpenWelcomeEmail={(u) => setWelcomeEmailTarget(u)}
             />
           )}
 
@@ -1330,12 +1226,13 @@ function PortalShell() {
               items={items}
               currentUserRole={displayUser.role}
               onOpenAddUser={() => {
-                if (guardAuthenticatedWrite()) setShowAddUserModal(true);
+                if (guardAuthenticatedWrite()) {
+                  setAddUserModalConfig({ defaultRole: 'User', lockRole: false });
+                }
               }}
               onOpenEditUser={(u) => setEditUserTarget(u)}
               onOpenRemoveUser={(u) => setRemoveUserTarget(u)}
               onOpenWelcomeEmail={(u) => setWelcomeEmailTarget(u)}
-              onToggleTaskletAccess={handleToggleTaskletAccess}
             />
           )}
 
@@ -1491,16 +1388,6 @@ function PortalShell() {
             />
           )}
 
-          {showTaskletModal && (
-            <TaskletCreateModal
-              members={directoryMembers}
-              defaultNodalId={currentUser.id}
-              onClose={() => setShowTaskletModal(false)}
-              onSubmit={handleCreateTasklet}
-              onShowToast={(msg) => showToast(msg)}
-            />
-          )}
-
           {showTimelineActivityModal && selectedItem && (
             <TimelineActivityModal
               onClose={() => setShowTimelineActivityModal(false)}
@@ -1576,9 +1463,11 @@ function PortalShell() {
         />
       )}
 
-      {showAddUserModal && (
+      {addUserModalConfig && (
         <AddUserModal
-          onClose={() => setShowAddUserModal(false)}
+          defaultRole={addUserModalConfig.defaultRole}
+          lockRole={addUserModalConfig.lockRole}
+          onClose={() => setAddUserModalConfig(null)}
           onSubmit={handleAddUser}
         />
       )}

@@ -65,17 +65,13 @@ service cloud.firestore {
       return isSuperAdmin() || (myUserDocExists() && myUserData().role == 'Admin');
     }
 
-    function canUseTasklets() {
-      return isAdmin() || (myUserDocExists() && myUserData().taskletEnabled == true);
-    }
-
     // ---------------------------------------------------------
     // Validation Blueprints (Anti-Update-Gap)
     // ---------------------------------------------------------
     function isValidWorkspaceUser(data) {
       return data.keys().hasAll([
           'id', 'uid', 'name', 'email', 'emailLower', 'role',
-          'taskletEnabled', 'lastLogin', 'lastActive', 'usageHoursLast30Days',
+          'lastLogin', 'lastActive', 'usageHoursLast30Days',
           'workspaceTag', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
@@ -89,7 +85,7 @@ service cloud.firestore {
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
         && data.emailLower is string && data.emailLower.size() >= 3 && data.emailLower.size() <= 180
         && data.role in ['Super Admin', 'Admin', 'User']
-        && data.taskletEnabled is bool
+        && (!('taskletEnabled' in data) || data.taskletEnabled is bool)
         && data.lastLogin is string && data.lastLogin.size() <= 32
         && data.lastActive is string && data.lastActive.size() <= 32
         && (data.usageHoursLast30Days is int || data.usageHoursLast30Days is float)
@@ -100,12 +96,12 @@ service cloud.firestore {
     }
 
     function isValidDirectoryMember(data) {
-      return data.keys().hasAll(['id', 'name', 'role', 'taskletEnabled', 'workspaceTag', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['id', 'name', 'role', 'workspaceTag', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['id', 'name', 'role', 'taskletEnabled', 'workspaceTag', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && data.role in ['Super Admin', 'Admin', 'User']
-        && data.taskletEnabled is bool
+        && (!('taskletEnabled' in data) || data.taskletEnabled is bool)
         && data.workspaceTag == 'spm_niwas'
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -127,8 +123,8 @@ service cloud.firestore {
           'createdBy', 'createdByName', 'workspaceTag', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
-        && data.type in ['Project', 'Task', 'Tasklet']
-        && data.status in ['Active', 'Completed', 'Abandoned', 'Closed']
+        && data.type in ['Project', 'Task']
+        && data.status in ['Active', 'Completed', 'Abandoned']
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
         && data.description is string && data.description.size() <= 8000
         && data.nodalId is string && data.nodalId.size() <= 128
@@ -238,6 +234,7 @@ service cloud.firestore {
       allow create: if isVerified()
         && isValidId(userId)
         && isValidWorkspaceUser(incoming())
+        && !('taskletEnabled' in incoming())
         && incoming().id == userId
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -257,12 +254,11 @@ service cloud.firestore {
         && (
           (isSuperAdmin()
             && (userId != myEmailDocId() || incoming().role == 'Super Admin')
-            && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'name', 'email', 'emailLower', 'role', 'taskletEnabled', 'lastLogin', 'lastActive', 'usageHoursLast30Days', 'updatedAt']))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'name', 'email', 'emailLower', 'role', 'lastLogin', 'lastActive', 'usageHoursLast30Days', 'updatedAt']))
           ||
           (isAdmin()
             && existing().role != 'Super Admin'
             && incoming().role in ['Admin', 'User']
-            && incoming().taskletEnabled == existing().taskletEnabled
             && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'emailLower', 'role', 'updatedAt']))
           ||
           (userId == myEmailDocId()
@@ -287,6 +283,7 @@ service cloud.firestore {
       allow create: if isVerified()
         && isValidId(memberId)
         && isValidDirectoryMember(incoming())
+        && !('taskletEnabled' in incoming())
         && incoming().id == memberId
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -305,12 +302,11 @@ service cloud.firestore {
         && (
           (isSuperAdmin()
             && (memberId != myEmailDocId() || incoming().role == 'Super Admin')
-            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'taskletEnabled', 'updatedAt']))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'updatedAt']))
           ||
           (isAdmin()
             && existing().role != 'Super Admin'
             && incoming().role in ['Admin', 'User']
-            && incoming().taskletEnabled == existing().taskletEnabled
             && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'updatedAt']))
         );
 
@@ -321,18 +317,16 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------
-    // 3. Portal Items (Projects, Tasks, Tasklets)
+    // 3. Portal Items (Projects & Tasks)
     // ---------------------------------------------------------
     match /items/{itemId} {
       allow get: if isVerified()
         && isValidId(itemId)
-        && isWorkspaceMember()
-        && (resource.data.type != 'Tasklet' || canUseTasklets());
+        && isWorkspaceMember();
 
       allow list: if isVerified()
         && isWorkspaceMember()
-        && resource.data.workspaceTag == 'spm_niwas'
-        && (resource.data.type != 'Tasklet' || canUseTasklets());
+        && resource.data.workspaceTag == 'spm_niwas';
 
       allow create: if isVerified()
         && isValidId(itemId)
@@ -342,10 +336,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && isWorkspaceMember()
-        && (
-          (incoming().type in ['Project', 'Task'] && isAdmin())
-          || (incoming().type == 'Tasklet' && canUseTasklets())
-        );
+        && isAdmin();
 
       allow update: if isVerified()
         && isValidId(itemId)
@@ -362,14 +353,6 @@ service cloud.firestore {
               'type', 'status', 'title', 'description', 'nodalId', 'reportingUserId', 'memberIds',
               'dueDate', 'deadlineTime', 'lastChanged', 'abandonReason',
               'documents', 'updates', 'subTasks', 'timelineActivities', 'history', 'updatedAt'
-            ]))
-          ||
-          (existing().type == 'Tasklet'
-            && incoming().type == 'Tasklet'
-            && canUseTasklets()
-            && existing().status == 'Active'
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'status', 'title', 'description', 'dueDate', 'deadlineTime', 'lastChanged', 'abandonReason', 'history', 'updatedAt'
             ]))
           ||
           (existing().type in ['Project', 'Task']

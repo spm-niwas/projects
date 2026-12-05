@@ -9,11 +9,10 @@ interface Props {
     overview: number;
     projects: number;
     tasks: number;
-    tasklets: number;
     proposals: number;
   };
   canManageUsers: boolean;
-  canAccessTasklets: boolean;
+  isSuperAdmin?: boolean;
 }
 
 export const Sidebar: React.FC<Props> = ({
@@ -21,13 +20,13 @@ export const Sidebar: React.FC<Props> = ({
   onSelectTab,
   counts,
   canManageUsers,
-  canAccessTasklets,
+  isSuperAdmin = false,
 }) => {
   const isNavActive = (tab: TabId) => {
     if (tab === 'overview' && activeTab === 'overview') return true;
     if (tab === 'projects' && (activeTab === 'projects' || activeTab === 'timeline')) return true;
     if (tab === 'tasks' && activeTab === 'tasks') return true;
-    if (tab === 'tasklets' && activeTab === 'tasklets') return true;
+    if (tab === 'admins' && activeTab === 'admins') return true;
     if (tab === 'nodals' && activeTab === 'nodals') return true;
     if (tab === 'email-settings' && activeTab === 'email-settings') return true;
     return false;
@@ -63,63 +62,65 @@ export const Sidebar: React.FC<Props> = ({
         </div>
 
         <nav className="p-3 flex lg:flex-col gap-1.5 overflow-x-auto">
-          <button type="button" onClick={() => onSelectTab('overview')} className={navBtnClass('overview')}>
-            <span className="flex items-center gap-2.5">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"
-                />
-              </svg>
-              Dashboard
-            </span>
-            <span className={badgeClass('overview')}>{counts.overview}</span>
-          </button>
+          {!isSuperAdmin && (
+            <>
+              <button type="button" onClick={() => onSelectTab('overview')} className={navBtnClass('overview')}>
+                <span className="flex items-center gap-2.5">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"
+                    />
+                  </svg>
+                  Dashboard
+                </span>
+                <span className={badgeClass('overview')}>{counts.overview}</span>
+              </button>
 
-          <button type="button" onClick={() => onSelectTab('projects')} className={navBtnClass('projects')}>
-            <span className="flex items-center gap-2.5">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"
-                />
-              </svg>
-              Projects
-            </span>
-            <span className={badgeClass('projects')}>{counts.projects}</span>
-          </button>
+              <button type="button" onClick={() => onSelectTab('projects')} className={navBtnClass('projects')}>
+                <span className="flex items-center gap-2.5">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"
+                    />
+                  </svg>
+                  Projects
+                </span>
+                <span className={badgeClass('projects')}>{counts.projects}</span>
+              </button>
 
-          <button type="button" onClick={() => onSelectTab('tasks')} className={navBtnClass('tasks')}>
-            <span className="flex items-center gap-2.5">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"
-                />
-              </svg>
-              Tasks
-            </span>
-            <span className={badgeClass('tasks')}>{counts.tasks}</span>
-          </button>
-
-          {canAccessTasklets && (
-            <button type="button" onClick={() => onSelectTab('tasklets')} className={navBtnClass('tasklets')}>
-              <span className="flex items-center gap-2.5">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h10M4 18h7" />
-                </svg>
-                Tasklet
-              </span>
-              <span className={badgeClass('tasklets')}>{counts.tasklets}</span>
-            </button>
+              <button type="button" onClick={() => onSelectTab('tasks')} className={navBtnClass('tasks')}>
+                <span className="flex items-center gap-2.5">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"
+                    />
+                  </svg>
+                  Tasks
+                </span>
+                <span className={badgeClass('tasks')}>{counts.tasks}</span>
+              </button>
+            </>
           )}
 
-          {canManageUsers && (
-            <div className="pt-3 mt-1.5 border-t border-slate-800/90 flex lg:flex-col gap-1.5">
-              <div className="hidden lg:flex items-center gap-2 px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          {(isSuperAdmin || canManageUsers) && (
+            <div
+              className={
+                isSuperAdmin
+                  ? 'flex lg:flex-col gap-1.5 w-full'
+                  : 'pt-3 mt-1.5 border-t border-slate-800/90 flex lg:flex-col gap-1.5'
+              }
+            >
+              <div
+                className={`${
+                  isSuperAdmin ? 'flex' : 'hidden lg:flex'
+                } items-center gap-2 px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400`}
+              >
                 <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                   <path
                     strokeLinecap="round"
@@ -130,6 +131,25 @@ export const Sidebar: React.FC<Props> = ({
                 </svg>
                 Settings
               </div>
+
+              {isSuperAdmin && (
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('admins')}
+                  className={`${navBtnClass('admins')} lg:pl-6`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
+                      />
+                    </svg>
+                    Admins
+                  </span>
+                </button>
+              )}
 
               <button
                 type="button"

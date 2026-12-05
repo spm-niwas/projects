@@ -4,9 +4,9 @@
 1. **Verified Identity Only**: Every read and write requires `request.auth != null` and `request.auth.token.email_verified == true`.
 2. **Pre-Registered Workspace Gating**: Only users present in `/users/{emailToDocId(email)}` or the bootstrapped Super Admin (`director@spmniwas.in`) can read or write workspace collections.
 3. **PII Isolation**: `/users/{userId}` holds user email addresses and login usage telemetry; `get` is restricted to the document owner (`userId == myEmailDocId()`) or `isAdmin()`, and `list` is restricted to `isAdmin()`. Non-PII officer lookups use `/directory/{memberId}` which contains zero email/phone/address fields.
-4. **No Self-Role Escalation**: Non-admin users cannot create `/users` or `/directory` entries, nor modify `role` or `taskletEnabled` on their own user record. Only `Super Admin` (`director@spmniwas.in`) can modify `taskletEnabled` or remove Admins; Admins can create/edit `Admin`/`User` records (never `Super Admin`).
+4. **No Self-Role Escalation**: Non-admin users cannot create `/users` or `/directory` entries, nor modify `role` on their own user record. Only `Super Admin` (`director@spmniwas.in`) can remove Admins or promote users to `Super Admin`; Admins can create/edit `Admin`/`User` records (never `Super Admin`).
 5. **Immutable Identity & Temporal Integrity**: `id`, `createdBy`, `createdAt`, and `workspaceTag` cannot be mutated after creation. Both `createdAt` (create) and `updatedAt` (create & update) must equal `request.time`.
-6. **Terminal State Protection**: Once an item reaches `Completed`, `Abandoned`, or `Closed`, standard `User` accounts cannot mutate its core fields; only `Admin` or `Super Admin` can reopen an item.
+6. **Terminal State Protection**: Once an item reaches `Completed` or `Abandoned`, standard `User` accounts cannot mutate its core fields; only `Admin` or `Super Admin` can reopen an item.
 7. **Strict Keys & Bounded Types**: Every `create` enforces `keys().hasAll(...)` and `keys().hasOnly(...)`; every `update` uses action-scoped `diff().affectedKeys().hasOnly(...)` and runs `isValid[Entity](incoming())` first; every string has `.size()` bounds and every array has `.size() <= MAX`.
 8. **Admin-Protected Configuration & Secrets**: `/settings/emailConfig` (contains Apps Script `secretKey`), `/settings/emailTemplates`, `/emailLogs`, and `/emailProposals` are restricted to `Admin` and `Super Admin`. `/settings/driveConfig` is readable by verified workspace members (for Shared Drive folder uploads) and writable only by `Admin` / `Super Admin`.
 
@@ -22,4 +22,4 @@
 9. **Immutable Field Mutation**: Updating `/items/tsk_1` to change `createdBy` or `createdAt` or `type` directly without admin conversion. -> **Expected: PERMISSION_DENIED**.
 10. **Settings Secret Leakage**: Standard `User` reading `/settings/emailConfig` to extract Apps Script `secretKey`. -> **Expected: PERMISSION_DENIED**.
 11. **Oversized Array / String DoW**: Creating `/items/tsk_4` with `description` of 20,000 characters or `documents` array of 40 elements. -> **Expected: PERMISSION_DENIED**.
-12. **Non-Admin Tasklet Access Tampering**: Standard `User` or `Admin` (non-Super Admin) toggling `taskletEnabled: true` on a `/users/{id}` document. -> **Expected: PERMISSION_DENIED**.
+12. **Admin Promoting Self or User to Super Admin**: Non-Super-Admin `Admin` attempting to update a `/users/{id}` document to `role: "Super Admin"`. -> **Expected: PERMISSION_DENIED**.

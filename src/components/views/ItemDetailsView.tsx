@@ -44,7 +44,6 @@ interface Props {
   onBackToDashboard: () => void;
   onBackToList: () => void;
   onOpenFullCalendar: () => void;
-  onReconnectDrive: () => Promise<void>;
   onDriveAuthRequired: () => void;
   onSignOut: () => void;
   onUpdateTitle: (itemId: string, nextTitle: string) => Promise<void>;
@@ -90,7 +89,6 @@ export const ItemDetailsView: React.FC<Props> = ({
   onBackToDashboard,
   onBackToList,
   onOpenFullCalendar,
-  onReconnectDrive,
   onDriveAuthRequired,
   onSignOut,
   onUpdateTitle,
@@ -557,7 +555,6 @@ export const ItemDetailsView: React.FC<Props> = ({
             userRole={currentUserRole}
             photoURL={photoURL}
             onOpenFullCalendar={onOpenFullCalendar}
-            onReconnectDrive={onReconnectDrive}
             onSignOut={onSignOut}
           />
         </div>

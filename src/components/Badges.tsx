@@ -5,7 +5,6 @@ const STATUS_STYLES: Record<string, string> = {
   Active: 'bg-indigo-50 text-indigo-700 border-indigo-200',
   Completed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   Abandoned: 'bg-rose-50 text-rose-700 border-rose-200',
-  Closed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
 };
 
 export const StatusBadge: React.FC<{ status?: ItemStatus | string }> = ({ status = 'Active' }) => {

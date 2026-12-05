@@ -1,22 +1,21 @@
 export type UserRole = 'Super Admin' | 'Admin' | 'User';
 
-export type ItemType = 'Project' | 'Task' | 'Tasklet';
-export type ItemStatus = 'Active' | 'Completed' | 'Abandoned' | 'Closed';
+export type ItemType = 'Project' | 'Task';
+export type ItemStatus = 'Active' | 'Completed' | 'Abandoned';
 
 export type TabId =
   | 'overview'
   | 'projects'
   | 'tasks'
-  | 'tasklets'
   | 'details'
   | 'timeline'
   | 'calendar'
+  | 'admins'
   | 'nodals'
   | 'email-settings';
 
-export type UsersSubTab = 'all' | 'usage' | 'tasklet';
+export type UsersSubTab = 'all' | 'usage';
 export type EmailSubTab = 'engine' | 'proposals' | 'templates' | 'triggers' | 'history';
-export type TaskletBucket = 'All' | 'Overdue' | 'Active' | 'Abandoned' | 'Closed';
 export type TaskAgeFilter = 'all' | 'oldest' | 'gt7' | 'gt30';
 
 export interface WorkspaceUser {
@@ -26,7 +25,6 @@ export interface WorkspaceUser {
   email: string;
   emailLower: string;
   role: UserRole;
-  taskletEnabled: boolean;
   lastLogin: string;
   lastActive: string;
   usageHoursLast30Days: number;
@@ -39,7 +37,6 @@ export interface DirectoryMember {
   id: string;
   name: string;
   role: UserRole;
-  taskletEnabled: boolean;
   workspaceTag: 'spm_niwas';
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -196,14 +193,12 @@ export const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 export const SESSION_TIMESTAMP_KEY = 'niwas_google_auth_login_ts';
 
 export const PAGE_SIZE = 25;
-export const TASKLET_PAGE_SIZE = 10;
 
 export const WORD_LIMITS = {
   DESCRIPTION: 50,
   UPDATE: 100,
   SUBTASK_NAME: 10,
   ABANDON_REASON: 20,
-  TASKLET_DESC: 50,
 } as const;
 
 export const ITEM_LIMITS = {
@@ -228,13 +223,6 @@ export const INITIAL_EMAIL_TEMPLATES: EmailTemplate[] = [
     name: 'Welcome Email',
     subject: 'Welcome to SPM-NIWAS Task & Project Management Portal',
     body: 'Dear {{name}},\n\nYou have been added to the SPM-NIWAS Task & Project Management Portal with "{{role}}" access.\n\nLogin URL: {{loginUrl}}\n\nPlease sign in at the link above using your Google account ({{email}}) to review your assigned tasks and projects.\n\nRegards,\nSPM-NIWAS Coordination Desk',
-    isSystem: true,
-  },
-  {
-    id: 'tpl-tasklet-access',
-    name: 'Tasklet Feature Access Granted',
-    subject: 'Tasklet Feature Access Enabled — SPM-NIWAS Portal',
-    body: 'Dear {{name}},\n\nYou have been granted access to the Tasklet feature on the SPM-NIWAS Task & Project Management Portal.\n\nYou can now create and manage lightweight Tasklets directly from your dashboard:\n{{loginUrl}}\n\nPlease sign in using your Google account ({{email}}) to get started.\n\nRegards,\nSPM-NIWAS Coordination Desk',
     isSystem: true,
   },
   {
@@ -269,15 +257,6 @@ export const EMAIL_TRIGGERS_CATALOG: EmailTriggerSpec[] = [
     mode: 'Automatic',
     templateId: 'tpl-welcome',
     subjectLabel: 'Welcome Email',
-  },
-  {
-    event: 'Tasklet Access Granted',
-    description: 'Fires automatically when Super Admin enables the Tasklet checkbox for a member.',
-    location: 'Users & Permissions → Tasklet Tab',
-    recipient: 'Enabled User',
-    mode: 'Automatic',
-    templateId: 'tpl-tasklet-access',
-    subjectLabel: 'Tasklet Feature Access Granted',
   },
   {
     event: 'User Removed from Workspace',

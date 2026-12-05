@@ -1,5 +1,5 @@
 import DOMPurify from 'dompurify';
-import type { PortalItem, TaskletBucket } from '../types/portal';
+import type { PortalItem } from '../types/portal';
 
 export function emailToDocId(email: string): string {
   return String(email || '')
@@ -187,19 +187,6 @@ export function formatLastLoginUsageDisplay(rawDateStr: string | undefined): {
     firstLine: daysText,
     secondLine: `Last active on ${formattedDate}`,
   };
-}
-
-export function getTaskletBucket(tasklet: PortalItem): Exclude<TaskletBucket, 'All'> {
-  if (tasklet.status === 'Abandoned') return 'Abandoned';
-  if (tasklet.status === 'Completed' || tasklet.status === 'Closed') return 'Closed';
-  if (tasklet.dueDate) {
-    const dtStr = `${tasklet.dueDate}T${tasklet.deadlineTime || '23:59'}:00`;
-    const parsed = new Date(dtStr);
-    if (!isNaN(parsed.getTime()) && parsed.getTime() < Date.now()) {
-      return 'Overdue';
-    }
-  }
-  return 'Active';
 }
 
 export function extractGoogleDriveFileId(rawUrl: string): string | null {

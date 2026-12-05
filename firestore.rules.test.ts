@@ -93,11 +93,11 @@ export const DIRTY_DOZEN_PAYLOADS = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '12. Non-Super-Admin toggling taskletEnabled flag',
+    name: '12. Non-Super-Admin escalating user role to Super Admin',
     auth: { uid: 'admin-2', token: { email: 'admin@spmniwas.in', email_verified: true } },
     operation: 'update',
     path: 'users/nodal1_spmniwas_in',
-    data: { taskletEnabled: true },
+    data: { role: 'Super Admin' },
     expected: 'PERMISSION_DENIED',
   },
 ];
