@@ -319,12 +319,12 @@ function PortalShell() {
       )
     );
 
-    // 5. Admin-only listeners
+    // 5. Admin & Super Admin listeners
     if (isAdmin) {
-      const usersQ = query(
-        collection(db, 'users'),
-        where('workspaceTag', '==', WORKSPACE_TAG)
-      );
+      const usersQ = isSuperAdmin
+        ? query(collection(db, 'users'), where('workspaceTag', '==', WORKSPACE_TAG))
+        : query(collection(db, 'users'), where('addedByUid', '==', firebaseUser.uid));
+
       unsubs.push(
         onSnapshot(
           usersQ,
@@ -362,39 +362,44 @@ function PortalShell() {
         )
       );
 
-      const logsQ = query(
-        collection(db, 'emailLogs'),
-        where('workspaceTag', '==', WORKSPACE_TAG)
-      );
-      unsubs.push(
-        onSnapshot(
-          logsQ,
-          (snap) => {
-            setEmailLogs(snap.docs.map((d) => d.data() as EmailLog));
-          },
-          (err) => console.warn('EmailLogs listener warning:', err.message)
-        )
-      );
+      if (isSuperAdmin) {
+        const logsQ = query(
+          collection(db, 'emailLogs'),
+          where('workspaceTag', '==', WORKSPACE_TAG)
+        );
+        unsubs.push(
+          onSnapshot(
+            logsQ,
+            (snap) => {
+              setEmailLogs(snap.docs.map((d) => d.data() as EmailLog));
+            },
+            (err) => console.warn('EmailLogs listener warning:', err.message)
+          )
+        );
 
-      const proposalsQ = query(
-        collection(db, 'emailProposals'),
-        where('workspaceTag', '==', WORKSPACE_TAG)
-      );
-      unsubs.push(
-        onSnapshot(
-          proposalsQ,
-          (snap) => {
-            setEmailProposals(snap.docs.map((d) => d.data() as EmailProposal));
-          },
-          (err) => console.warn('EmailProposals listener warning:', err.message)
-        )
-      );
+        const proposalsQ = query(
+          collection(db, 'emailProposals'),
+          where('workspaceTag', '==', WORKSPACE_TAG)
+        );
+        unsubs.push(
+          onSnapshot(
+            proposalsQ,
+            (snap) => {
+              setEmailProposals(snap.docs.map((d) => d.data() as EmailProposal));
+            },
+            (err) => console.warn('EmailProposals listener warning:', err.message)
+          )
+        );
+      } else {
+        setEmailLogs([]);
+        setEmailProposals([]);
+      }
     }
 
     return () => {
       unsubs.forEach((fn) => fn());
     };
-  }, [firebaseUser?.uid, currentUser?.id, isAdmin]);
+  }, [firebaseUser?.uid, currentUser?.id, isAdmin, isSuperAdmin]);
 
   // Sign-In / Reconnect Drive / Sign-Out
   const handleSignIn = async () => {
@@ -721,6 +726,10 @@ function PortalShell() {
     role: 'Admin' | 'User';
     sendWelcome: boolean;
   }) => {
+    if (!firebaseUser || !currentUser) {
+      showToast('Preview mode: Sign in with Google to save new records.');
+      return;
+    }
     const id = emailToDocId(payload.email);
     const existing = workspaceUsers.find((u) => u.id === id);
     if (existing) {
@@ -736,6 +745,8 @@ function PortalShell() {
       email: payload.email,
       emailLower: payload.email.toLowerCase(),
       role: payload.role,
+      addedBy: currentUser.id,
+      addedByUid: firebaseUser.uid,
       lastLogin: '',
       lastActive: '',
       usageHoursLast30Days: 0,
@@ -795,6 +806,8 @@ function PortalShell() {
         email: next.email,
         emailLower: next.email.toLowerCase(),
         role: next.role,
+        addedBy: user.addedBy || currentUser?.id || '',
+        addedByUid: user.addedByUid || firebaseUser?.uid || '',
         lastLogin: user.lastLogin || '',
         lastActive: user.lastActive || '',
         usageHoursLast30Days: user.usageHoursLast30Days || 0,
@@ -912,9 +925,9 @@ function PortalShell() {
         setActiveTab('admins');
       }
     } else {
-      if (activeTab === 'admins') {
+      if (activeTab === 'admins' || activeTab === 'email-settings') {
         setActiveTab('overview');
-      } else if ((activeTab === 'nodals' || activeTab === 'email-settings') && !effectiveIsAdmin) {
+      } else if (activeTab === 'nodals' && !effectiveIsAdmin) {
         setActiveTab('overview');
       }
     }
@@ -1210,13 +1223,10 @@ function PortalShell() {
             <AdminsView
               users={workspaceUsers}
               onOpenAddAdmin={() => {
-                if (guardAuthenticatedWrite()) {
-                  setAddUserModalConfig({ defaultRole: 'Admin', lockRole: true });
-                }
+                setAddUserModalConfig({ defaultRole: 'Admin', lockRole: true });
               }}
               onOpenEditUser={(u) => setEditUserTarget(u)}
               onOpenRemoveUser={(u) => setRemoveUserTarget(u)}
-              onOpenWelcomeEmail={(u) => setWelcomeEmailTarget(u)}
             />
           )}
 
@@ -1225,10 +1235,10 @@ function PortalShell() {
               users={workspaceUsers}
               items={items}
               currentUserRole={displayUser.role}
+              currentUserId={displayUser.id}
+              currentUserUid={displayUser.uid}
               onOpenAddUser={() => {
-                if (guardAuthenticatedWrite()) {
-                  setAddUserModalConfig({ defaultRole: 'User', lockRole: false });
-                }
+                setAddUserModalConfig({ defaultRole: 'User', lockRole: false });
               }}
               onOpenEditUser={(u) => setEditUserTarget(u)}
               onOpenRemoveUser={(u) => setRemoveUserTarget(u)}
@@ -1236,7 +1246,7 @@ function PortalShell() {
             />
           )}
 
-          {activeTab === 'email-settings' && effectiveIsAdmin && (
+          {activeTab === 'email-settings' && effectiveIsSuperAdmin && (
             <EmailAiView
               emailConfig={emailConfig}
               driveConfig={driveConfig}
@@ -1463,15 +1473,6 @@ function PortalShell() {
         />
       )}
 
-      {addUserModalConfig && (
-        <AddUserModal
-          defaultRole={addUserModalConfig.defaultRole}
-          lockRole={addUserModalConfig.lockRole}
-          onClose={() => setAddUserModalConfig(null)}
-          onSubmit={handleAddUser}
-        />
-      )}
-
       {editUserTarget && (
         <EditUserModal
           user={editUserTarget}
@@ -1555,6 +1556,15 @@ function PortalShell() {
         />
       )}
         </>
+      )}
+
+      {addUserModalConfig && (
+        <AddUserModal
+          defaultRole={addUserModalConfig.defaultRole}
+          lockRole={addUserModalConfig.lockRole}
+          onClose={() => setAddUserModalConfig(null)}
+          onSubmit={handleAddUser}
+        />
       )}
 
       <RoleSwitcherBar

@@ -1,3 +1,4 @@
+import dns from 'dns/promises';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -396,5 +397,129 @@ export async function handleEmailSend(req: ApiReq, res: ApiRes): Promise<void> {
     const msg = err instanceof Error ? err.message : 'Apps Script relay failed.';
     console.error('POST /api/email/send error:', msg);
     res.status(502).json({ ok: false, error: msg });
+  }
+}
+
+const NON_GOOGLE_MAIL_DOMAINS = new Set([
+  'yahoo.com',
+  'yahoo.co.in',
+  'yahoo.co.uk',
+  'yahoo.in',
+  'ymail.com',
+  'rocketmail.com',
+  'outlook.com',
+  'hotmail.com',
+  'hotmail.co.uk',
+  'live.com',
+  'msn.com',
+  'icloud.com',
+  'me.com',
+  'mac.com',
+  'aol.com',
+  'proton.me',
+  'protonmail.com',
+  'pm.me',
+  'zoho.com',
+  'zohomail.in',
+  'rediffmail.com',
+  'yandex.com',
+  'yandex.ru',
+  'gmx.com',
+  'gmx.net',
+  'mail.com',
+  'tutanota.com',
+  'tuta.io',
+  'fastmail.com',
+]);
+
+function isGoogleMxHost(exchange: string): boolean {
+  const clean = exchange.trim().toLowerCase().replace(/\.$/, '');
+  return (
+    clean === 'google.com' ||
+    clean === 'googlemail.com' ||
+    clean.endsWith('.google.com') ||
+    clean.endsWith('.googlemail.com') ||
+    clean.endsWith('.gmail.com')
+  );
+}
+
+export async function handleVerifyGoogleEmail(req: ApiReq, res: ApiRes): Promise<void> {
+  if (req.method && req.method !== 'POST') {
+    res.status(405).json({ valid: false, reason: 'Method not allowed.' });
+    return;
+  }
+
+  const user = await verifyFirebaseUser(req, res);
+  if (!user) return;
+
+  const bodyObj = parseJsonBody(req.body);
+  const email = typeof bodyObj.email === 'string' ? bodyObj.email.trim().toLowerCase() : '';
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    res.status(400).json({ valid: false, reason: 'Enter a valid email address.' });
+    return;
+  }
+
+  const domain = email.split('@')[1] || '';
+  if (domain === 'gmail.com' || domain === 'googlemail.com') {
+    res.status(200).json({ valid: true, provider: domain });
+    return;
+  }
+
+  if (NON_GOOGLE_MAIL_DOMAINS.has(domain)) {
+    res.status(200).json({
+      valid: false,
+      reason: 'Only @gmail.com, @googlemail.com, or Google Workspace custom emails are allowed.',
+    });
+    return;
+  }
+
+  try {
+    const mxRecords = await dns.resolveMx(domain);
+    const hasGoogleMx = mxRecords.some((rec) => isGoogleMxHost(rec.exchange || ''));
+    if (hasGoogleMx) {
+      res.status(200).json({ valid: true, provider: 'google-workspace' });
+      return;
+    }
+    res.status(200).json({
+      valid: false,
+      reason: `${domain} does not use Google mail servers. Use Gmail, Googlemail, or a Google Workspace email.`,
+    });
+    return;
+  } catch {
+    // Fallback to Google Public DNS-over-HTTPS
+    try {
+      const dohResp = await fetch(
+        `https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=MX`
+      );
+      if (dohResp.ok) {
+        const dohData = (await dohResp.json()) as {
+          Status?: number;
+          Answer?: Array<{ data?: string }>;
+        };
+        const answers = dohData.Answer || [];
+        const hasGoogleMx = answers.some((ans) => {
+          const parts = String(ans.data || '').trim().split(/\s+/);
+          const host = parts[parts.length - 1] || '';
+          return isGoogleMxHost(host);
+        });
+        if (hasGoogleMx) {
+          res.status(200).json({ valid: true, provider: 'google-workspace' });
+          return;
+        }
+        res.status(200).json({
+          valid: false,
+          reason: `${domain} is not a verified Google Workspace email domain.`,
+        });
+        return;
+      }
+    } catch {
+      // fall through
+    }
+
+    res.status(200).json({
+      valid: false,
+      reason: `Could not verify ${domain} as a Google Workspace mail domain.`,
+    });
   }
 }

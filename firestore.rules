@@ -76,6 +76,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'uid', 'name', 'email', 'emailLower', 'role',
+          'addedBy', 'addedByUid',
           'taskletEnabled', 'lastLogin', 'lastActive', 'usageHoursLast30Days',
           'workspaceTag', 'createdAt', 'updatedAt'
         ])
@@ -85,6 +86,8 @@ service cloud.firestore {
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
         && data.emailLower is string && data.emailLower.size() >= 3 && data.emailLower.size() <= 180
         && data.role in ['Super Admin', 'Admin', 'User']
+        && (!('addedBy' in data) || (data.addedBy is string && data.addedBy.size() <= 128))
+        && (!('addedByUid' in data) || (data.addedByUid is string && data.addedByUid.size() <= 128))
         && (!('taskletEnabled' in data) || data.taskletEnabled is bool)
         && data.lastLogin is string && data.lastLogin.size() <= 32
         && data.lastActive is string && data.lastActive.size() <= 32
@@ -228,8 +231,15 @@ service cloud.firestore {
     // 1. Users Collection (PII Isolated)
     // ---------------------------------------------------------
     match /users/{userId} {
-      allow get: if isVerified() && isValidId(userId) && (userId == myEmailDocId() || isAdmin());
-      allow list: if isVerified() && isAdmin() && resource.data.workspaceTag == 'spm_niwas';
+      allow get: if isVerified() && isValidId(userId) && (
+        userId == myEmailDocId()
+        || isSuperAdmin()
+        || (isAdmin() && (resource.data.addedByUid == request.auth.uid || resource.data.addedBy == myEmailDocId()))
+      );
+      allow list: if isVerified() && (
+        (isSuperAdmin() && resource.data.workspaceTag == 'spm_niwas')
+        || (isAdmin() && resource.data.addedByUid == request.auth.uid)
+      );
 
       allow create: if isVerified()
         && isValidId(userId)
@@ -241,7 +251,10 @@ service cloud.firestore {
         && (
           (isBootstrapSuperAdmin() && userId == myEmailDocId() && incoming().role == 'Super Admin' && incoming().uid == request.auth.uid)
           ||
-          (isAdmin() && incoming().role in ['Admin', 'User'])
+          (isAdmin()
+            && incoming().role in ['Admin', 'User']
+            && incoming().addedBy == myEmailDocId()
+            && incoming().addedByUid == request.auth.uid)
         );
 
       allow update: if isVerified()
@@ -258,6 +271,7 @@ service cloud.firestore {
           ||
           (isAdmin()
             && existing().role != 'Super Admin'
+            && (existing().addedByUid == request.auth.uid || existing().addedBy == myEmailDocId())
             && incoming().role in ['Admin', 'User']
             && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'emailLower', 'role', 'updatedAt']))
           ||
@@ -270,7 +284,10 @@ service cloud.firestore {
       allow delete: if isVerified()
         && isValidId(userId)
         && existing().role != 'Super Admin'
-        && isAdmin();
+        && (
+          isSuperAdmin()
+          || (isAdmin() && (existing().addedByUid == request.auth.uid || existing().addedBy == myEmailDocId()))
+        );
     }
 
     // ---------------------------------------------------------
@@ -413,8 +430,8 @@ service cloud.firestore {
     // 5. Email Logs
     // ---------------------------------------------------------
     match /emailLogs/{logId} {
-      allow get: if isVerified() && isValidId(logId) && isAdmin();
-      allow list: if isVerified() && isAdmin() && resource.data.workspaceTag == 'spm_niwas';
+      allow get: if isVerified() && isValidId(logId) && isSuperAdmin();
+      allow list: if isVerified() && isSuperAdmin() && resource.data.workspaceTag == 'spm_niwas';
 
       allow create: if isVerified()
         && isValidId(logId)
@@ -425,15 +442,15 @@ service cloud.firestore {
         && isWorkspaceMember();
 
       allow update: if false;
-      allow delete: if isVerified() && isValidId(logId) && isAdmin();
+      allow delete: if isVerified() && isValidId(logId) && isSuperAdmin();
     }
 
     // ---------------------------------------------------------
     // 6. Email Proposals (AI Inbox)
     // ---------------------------------------------------------
     match /emailProposals/{proposalId} {
-      allow get: if isVerified() && isValidId(proposalId) && isAdmin();
-      allow list: if isVerified() && isAdmin() && resource.data.workspaceTag == 'spm_niwas';
+      allow get: if isVerified() && isValidId(proposalId) && isSuperAdmin();
+      allow list: if isVerified() && isSuperAdmin() && resource.data.workspaceTag == 'spm_niwas';
 
       allow create: if isVerified()
         && isValidId(proposalId)
@@ -442,7 +459,7 @@ service cloud.firestore {
         && incoming().createdBy == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && isAdmin();
+        && isSuperAdmin();
 
       allow update: if isVerified()
         && isValidId(proposalId)
@@ -452,10 +469,10 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().workspaceTag == existing().workspaceTag
         && incoming().updatedAt == request.time
-        && isAdmin()
+        && isSuperAdmin()
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'proposedSummary', 'urgency', 'suggestedDeadline', 'updatedAt']);
 
-      allow delete: if isVerified() && isValidId(proposalId) && isAdmin();
+      allow delete: if isVerified() && isValidId(proposalId) && isSuperAdmin();
     }
   }
 }

@@ -55,6 +55,69 @@ export function capitalizeFirstLetter(str: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+export function capitalizeWordsFirstLetter(str: string): string {
+  return String(str || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .split(' ')
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
+
+export function formatNameFirstLettersLive(str: string): string {
+  return String(str || '').replace(/(^|\s)\S/g, (ch) => ch.toUpperCase());
+}
+
+const KNOWN_NON_GOOGLE_DOMAINS = new Set([
+  'yahoo.com',
+  'yahoo.co.in',
+  'yahoo.co.uk',
+  'yahoo.in',
+  'ymail.com',
+  'rocketmail.com',
+  'outlook.com',
+  'hotmail.com',
+  'hotmail.co.uk',
+  'live.com',
+  'msn.com',
+  'icloud.com',
+  'me.com',
+  'mac.com',
+  'aol.com',
+  'proton.me',
+  'protonmail.com',
+  'pm.me',
+  'zoho.com',
+  'zohomail.in',
+  'rediffmail.com',
+  'yandex.com',
+  'yandex.ru',
+  'gmx.com',
+  'gmx.net',
+  'mail.com',
+  'tutanota.com',
+  'tuta.io',
+  'fastmail.com',
+]);
+
+export function classifyGoogleEmailDomain(
+  email: string
+): 'invalid-format' | 'google-direct' | 'non-google' | 'custom-domain' {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+    return 'invalid-format';
+  }
+  const domain = clean.split('@')[1] || '';
+  if (domain === 'gmail.com' || domain === 'googlemail.com') {
+    return 'google-direct';
+  }
+  if (KNOWN_NON_GOOGLE_DOMAINS.has(domain)) {
+    return 'non-google';
+  }
+  return 'custom-domain';
+}
+
 export function stripHtmlTagsToPlainText(html: string): string {
   if (!html) return '';
   const tmp = document.createElement('div');

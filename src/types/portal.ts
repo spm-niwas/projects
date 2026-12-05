@@ -14,7 +14,6 @@ export type TabId =
   | 'nodals'
   | 'email-settings';
 
-export type UsersSubTab = 'all' | 'usage';
 export type EmailSubTab = 'engine' | 'proposals' | 'templates' | 'triggers' | 'history';
 export type TaskAgeFilter = 'all' | 'oldest' | 'gt7' | 'gt30';
 
@@ -25,6 +24,8 @@ export interface WorkspaceUser {
   email: string;
   emailLower: string;
   role: UserRole;
+  addedBy?: string;
+  addedByUid?: string;
   lastLogin: string;
   lastActive: string;
   usageHoursLast30Days: number;

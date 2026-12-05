@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { formatLastLoginUsageDisplay } from '../../lib/utils';
 import { PAGE_SIZE, type WorkspaceUser } from '../../types/portal';
 import { PaginationBar } from '../PaginationBar';
 
@@ -8,7 +7,6 @@ interface Props {
   onOpenAddAdmin: () => void;
   onOpenEditUser: (user: WorkspaceUser) => void;
   onOpenRemoveUser: (user: WorkspaceUser) => void;
-  onOpenWelcomeEmail: (user: WorkspaceUser) => void;
 }
 
 export const AdminsView: React.FC<Props> = ({
@@ -16,7 +14,6 @@ export const AdminsView: React.FC<Props> = ({
   onOpenAddAdmin,
   onOpenEditUser,
   onOpenRemoveUser,
-  onOpenWelcomeEmail,
 }) => {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -41,10 +38,10 @@ export const AdminsView: React.FC<Props> = ({
       <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-extrabold text-slate-900">
-            Workspace Administrators ({filteredAdmins.length})
+            Admins ({filteredAdmins.length})
           </h2>
           <p className="text-xs text-slate-500">
-            Admins manage projects, tasks, users, and email/Drive configuration.
+            Manage workspace administrators by name and Google email.
           </p>
         </div>
 
@@ -94,61 +91,42 @@ export const AdminsView: React.FC<Props> = ({
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 <th className="py-3 px-4">Name</th>
-                <th className="py-3 px-4">Google Email</th>
-                <th className="py-3 px-4">Last Login</th>
-                <th className="py-3 px-4">Usage (30d)</th>
+                <th className="py-3 px-4">Email</th>
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
               {pageAdmins.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-slate-400">
-                    No Admins added yet. Click &quot;Add Admin&quot; to designate an administrator.
+                  <td colSpan={3} className="py-8 text-center text-slate-400">
+                    No Admins added yet. Click &quot;Add Admin&quot; to add an administrator.
                   </td>
                 </tr>
               ) : (
-                pageAdmins.map((u) => {
-                  const usageDisp = formatLastLoginUsageDisplay(u.lastActive || u.lastLogin);
-                  return (
-                    <tr key={u.id} className="hover:bg-slate-50/70">
-                      <td className="py-3 px-4 font-bold text-slate-900">{u.name}</td>
-                      <td className="py-3 px-4 text-slate-600 font-mono text-xs">{u.email}</td>
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-slate-800">{usageDisp.firstLine}</div>
-                        <div className="text-[11px] text-slate-500">{usageDisp.secondLine}</div>
-                      </td>
-                      <td className="py-3 px-4 font-bold text-slate-800">
-                        {Number(u.usageHoursLast30Days || 0).toFixed(1)} hrs
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => onOpenWelcomeEmail(u)}
-                            className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-xs font-semibold transition-colors"
-                          >
-                            Welcome Email
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onOpenEditUser(u)}
-                            className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onOpenRemoveUser(u)}
-                            className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition-colors"
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
+                pageAdmins.map((u) => (
+                  <tr key={u.id} className="hover:bg-slate-50/70">
+                    <td className="py-3 px-4 font-bold text-slate-900">{u.name}</td>
+                    <td className="py-3 px-4 text-slate-600 font-mono text-xs">{u.email}</td>
+                    <td className="py-3 px-4 text-right">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onOpenEditUser(u)}
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onOpenRemoveUser(u)}
+                          className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition-colors"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>

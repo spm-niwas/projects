@@ -1,5 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { capitalizeFirstLetter } from '../../lib/utils';
+import { verifyGoogleEmail } from '../../lib/api';
+import {
+  capitalizeWordsFirstLetter,
+  formatNameFirstLettersLive,
+} from '../../lib/utils';
 import type { EmailTemplate, PortalItem, UserRole, WorkspaceUser } from '../../types/portal';
 
 interface AddUserModalProps {
@@ -20,22 +24,39 @@ export const AddUserModal: React.FC<AddUserModalProps> = ({
   onClose,
   onSubmit,
 }) => {
+  const isAddAdminMode = lockRole && defaultRole === 'Admin';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'Admin' | 'User'>(defaultRole);
-  const [sendWelcome, setSendWelcome] = useState(true);
+  const [sendWelcome, setSendWelcome] = useState(!isAddAdminMode);
   const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !email.trim()) return;
+    const formattedName = capitalizeWordsFirstLetter(name);
+    const cleanEmail = email.trim().toLowerCase();
+    if (!formattedName || !cleanEmail) return;
+
+    setErrorMsg(null);
     setSaving(true);
     try {
+      if (isAddAdminMode) {
+        const check = await verifyGoogleEmail(cleanEmail);
+        if (!check.valid) {
+          setErrorMsg(
+            check.reason ||
+              'Only @gmail.com, @googlemail.com, or Google Workspace custom domain emails are allowed.'
+          );
+          return;
+        }
+      }
+
       await onSubmit({
-        name: capitalizeFirstLetter(name.trim()),
-        email: email.trim().toLowerCase(),
-        role,
-        sendWelcome,
+        name: formattedName,
+        email: cleanEmail,
+        role: isAddAdminMode ? 'Admin' : role,
+        sendWelcome: isAddAdminMode ? false : sendWelcome,
       });
       onClose();
     } finally {
@@ -51,7 +72,7 @@ export const AddUserModal: React.FC<AddUserModalProps> = ({
       >
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <h2 className="text-base font-extrabold text-slate-900">
-            {lockRole && defaultRole === 'Admin' ? 'Add Workspace Admin' : 'Add Workspace User'}
+            {isAddAdminMode ? 'Add Admin' : 'Add Workspace User'}
           </h2>
           <button
             type="button"
@@ -64,50 +85,74 @@ export const AddUserModal: React.FC<AddUserModalProps> = ({
 
         <div className="space-y-3 text-xs">
           <div>
-            <label className="block font-bold text-slate-700 mb-1">Full Name *</label>
+            <label className="block font-bold text-slate-700 mb-1">Name *</label>
             <input
               type="text"
               required
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setErrorMsg(null);
+                setName(formatNameFirstLettersLive(e.target.value));
+              }}
               placeholder="e.g. Dr. Rajesh Kumar"
               className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
           <div>
-            <label className="block font-bold text-slate-700 mb-1">Google Account Email *</label>
+            <label className="block font-bold text-slate-700 mb-1">
+              {isAddAdminMode ? 'Email *' : 'Google Account Email *'}
+            </label>
             <input
               type="email"
               required
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="officer@spmniwas.in"
+              onChange={(e) => {
+                setErrorMsg(null);
+                setEmail(e.target.value);
+              }}
+              placeholder={isAddAdminMode ? 'admin@gmail.com or admin@spmniwas.in' : 'officer@spmniwas.in'}
               className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
+            {isAddAdminMode && (
+              <p className="mt-1 text-[11px] text-slate-500">
+                Gmail, Googlemail, or Google custom domain mail only.
+              </p>
+            )}
           </div>
-          <div>
-            <label className="block font-bold text-slate-700 mb-1">Permission Role *</label>
-            <select
-              value={role}
-              disabled={lockRole}
-              onChange={(e) => setRole(e.target.value as 'Admin' | 'User')}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-70"
-            >
-              <option value="User">User (Standard Member)</option>
-              <option value="Admin">Admin</option>
-            </select>
-          </div>
-          <label className="flex items-center gap-2 pt-1 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={sendWelcome}
-              onChange={(e) => setSendWelcome(e.target.checked)}
-              className="rounded text-indigo-600"
-            />
-            <span className="font-semibold text-slate-700">
-              Automatically dispatch Welcome Email via Apps Script
-            </span>
-          </label>
+
+          {!isAddAdminMode && (
+            <>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Permission Role *</label>
+                <select
+                  value={role}
+                  disabled={lockRole}
+                  onChange={(e) => setRole(e.target.value as 'Admin' | 'User')}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-70"
+                >
+                  <option value="User">User (Standard Member)</option>
+                  <option value="Admin">Admin</option>
+                </select>
+              </div>
+              <label className="flex items-center gap-2 pt-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={sendWelcome}
+                  onChange={(e) => setSendWelcome(e.target.checked)}
+                  className="rounded text-indigo-600"
+                />
+                <span className="font-semibold text-slate-700">
+                  Automatically dispatch Welcome Email via Apps Script
+                </span>
+              </label>
+            </>
+          )}
+
+          {errorMsg && (
+            <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold">
+              {errorMsg}
+            </div>
+          )}
         </div>
 
         <div className="flex justify-end gap-2 pt-2">
@@ -124,8 +169,10 @@ export const AddUserModal: React.FC<AddUserModalProps> = ({
             className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold disabled:opacity-50"
           >
             {saving
-              ? 'Adding...'
-              : lockRole && defaultRole === 'Admin'
+              ? isAddAdminMode
+                ? 'Verifying...'
+                : 'Adding...'
+              : isAddAdminMode
               ? 'Add Admin'
               : 'Add User'}
           </button>
@@ -161,7 +208,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
     setSaving(true);
     try {
       await onConfirmSave(user, {
-        name: capitalizeFirstLetter(name.trim()),
+        name: capitalizeWordsFirstLetter(name),
         email: email.trim().toLowerCase(),
         role,
       });
@@ -194,7 +241,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
               <input
                 type="text"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => setName(formatNameFirstLettersLive(e.target.value))}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>

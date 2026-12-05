@@ -8,6 +8,7 @@ import {
   handleAiTriageEmail,
   handleEmailSend,
   handleHealth,
+  handleVerifyGoogleEmail,
 } from './api/_shared';
 
 dotenv.config();
@@ -86,6 +87,10 @@ async function startServer(): Promise<void> {
 
   app.post('/api/email/send', (req: Request, res: Response) => {
     void handleEmailSend(req, res);
+  });
+
+  app.post('/api/email/verify-google', (req: Request, res: Response) => {
+    void handleVerifyGoogleEmail(req, res);
   });
 
   // Vite Dev Middleware OR Production Static Serving

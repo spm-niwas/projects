@@ -11,6 +11,8 @@
         "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 180 },
         "emailLower": { "type": "string", "minLength": 3, "maxLength": 180 },
         "role": { "type": "string", "enum": ["Super Admin", "Admin", "User"] },
+        "addedBy": { "type": "string", "maxLength": 128 },
+        "addedByUid": { "type": "string", "maxLength": 128 },
         "lastLogin": { "type": "string", "maxLength": 32 },
         "lastActive": { "type": "string", "maxLength": 32 },
         "usageHoursLast30Days": { "type": "number" },

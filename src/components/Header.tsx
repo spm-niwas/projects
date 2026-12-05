@@ -33,12 +33,12 @@ const PAGE_TITLES: Record<TabId, { title: string; subtitle: string }> = {
     subtitle: 'CGEWCC Kolkata Gazette & Restricted Holidays (NO. C.G.E.W.C.C./Kol/Holiday-2026/2025-26/16).',
   },
   admins: {
-    title: 'Admins',
-    subtitle: 'Designate and manage workspace administrators and administrative permissions.',
+    title: 'Admin settings',
+    subtitle: 'Manage workspace administrators.',
   },
   nodals: {
     title: 'Users & Permissions',
-    subtitle: 'Manage registered Google users, roles, and usage history.',
+    subtitle: 'Manage registered Google users and permissions.',
   },
   'email-settings': {
     title: 'Email & AI Inbox',
@@ -70,7 +70,14 @@ export const Header: React.FC<Props> = ({
     return null;
   }
 
-  const meta = PAGE_TITLES[activeTab] || PAGE_TITLES.overview;
+  const baseMeta = PAGE_TITLES[activeTab] || PAGE_TITLES.overview;
+  const meta =
+    activeTab === 'nodals' && userRole !== 'Super Admin'
+      ? {
+          title: 'Users',
+          subtitle: 'Manage registered Users.',
+        }
+      : baseMeta;
   const showAddTask = canDirectCreate && (activeTab === 'overview' || activeTab === 'tasks');
   const showAddProject = canDirectCreate && (activeTab === 'overview' || activeTab === 'projects');
 
