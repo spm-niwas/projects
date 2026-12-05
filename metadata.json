@@ -1,0 +1,6 @@
+{
+  "name": "NIWAS Projects",
+  "description": "Dr. Syama Prasad Mookerjee National Institute of Water and Sanitation (SPM-NIWAS) project, task, tasklet, document, and coordination portal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

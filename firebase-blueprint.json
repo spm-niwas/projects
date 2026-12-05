@@ -1,0 +1,155 @@
+{
+  "entities": {
+    "WorkspaceUser": {
+      "title": "WorkspaceUser",
+      "description": "Pre-registered SPM-NIWAS workspace member profile with role, email, and usage telemetry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 180 },
+        "emailLower": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "role": { "type": "string", "enum": ["Super Admin", "Admin", "User"] },
+        "taskletEnabled": { "type": "boolean" },
+        "lastLogin": { "type": "string", "maxLength": 32 },
+        "lastActive": { "type": "string", "maxLength": 32 },
+        "usageHoursLast30Days": { "type": "number" },
+        "workspaceTag": { "type": "string", "enum": ["spm_niwas"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "name", "email", "emailLower", "role", "taskletEnabled", "lastLogin", "lastActive", "usageHoursLast30Days", "workspaceTag", "createdAt", "updatedAt"]
+    },
+    "DirectoryMember": {
+      "title": "DirectoryMember",
+      "description": "Non-PII workspace member directory entry for assignment selectors and officer display.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["Super Admin", "Admin", "User"] },
+        "taskletEnabled": { "type": "boolean" },
+        "workspaceTag": { "type": "string", "enum": ["spm_niwas"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "role", "taskletEnabled", "workspaceTag", "createdAt", "updatedAt"]
+    },
+    "PortalItem": {
+      "title": "PortalItem",
+      "description": "Unified Project, Task, or Tasklet record with documents, progress updates, sub-tasks, timeline activities, and audit history.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["Project", "Task", "Tasklet"] },
+        "status": { "type": "string", "enum": ["Active", "Completed", "Abandoned", "Closed"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "description": { "type": "string", "maxLength": 8000 },
+        "nodalId": { "type": "string", "maxLength": 128 },
+        "reportingUserId": { "type": "string", "maxLength": 128 },
+        "memberIds": { "type": "array", "description": "Assigned team member directory IDs (max 25)." },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "deadlineTime": { "type": "string", "maxLength": 16 },
+        "createdDate": { "type": "string", "maxLength": 32 },
+        "lastChanged": { "type": "string", "maxLength": 32 },
+        "abandonReason": { "type": "string", "maxLength": 600 },
+        "documents": { "type": "array", "description": "Attached Drive files or external URLs (max 25)." },
+        "updates": { "type": "array", "description": "Chronological progress updates (max 50)." },
+        "subTasks": { "type": "array", "description": "Project sub-tasks breakdown (max 50)." },
+        "timelineActivities": { "type": "array", "description": "Third-party milestone activities (max 50)." },
+        "history": { "type": "array", "description": "Audit trail entries (max 100)." },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "workspaceTag": { "type": "string", "enum": ["spm_niwas"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "type", "status", "title", "description", "nodalId", "reportingUserId", "memberIds", "dueDate", "deadlineTime", "createdDate", "lastChanged", "abandonReason", "documents", "updates", "subTasks", "timelineActivities", "history", "createdBy", "createdByName", "workspaceTag", "createdAt", "updatedAt"]
+    },
+    "WorkspaceSetting": {
+      "title": "WorkspaceSetting",
+      "description": "Configuration documents for Apps Script Email Engine, Google Drive Shared Folder, Connected Inboxes, and Email Templates.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["emailConfig", "driveConfig", "emailTemplates"] },
+        "webAppUrl": { "type": "string", "maxLength": 500 },
+        "secretKey": { "type": "string", "maxLength": 200 },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "connectedInboxes": { "type": "array" },
+        "sharedFolderId": { "type": "string", "maxLength": 160 },
+        "sharedFolderName": { "type": "string", "maxLength": 200 },
+        "templates": { "type": "array" },
+        "workspaceTag": { "type": "string", "enum": ["spm_niwas"] },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "workspaceTag", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "EmailLog": {
+      "title": "EmailLog",
+      "description": "Outbound email dispatch record logged after Apps Script execution.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "to": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "status": { "type": "string", "enum": ["Dispatched", "Failed"] },
+        "errorDetail": { "type": "string", "maxLength": 500 },
+        "sentAtLabel": { "type": "string", "maxLength": 32 },
+        "triggeredBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "workspaceTag": { "type": "string", "enum": ["spm_niwas"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "to", "subject", "status", "errorDetail", "sentAtLabel", "triggeredBy", "workspaceTag", "createdAt"]
+    },
+    "EmailProposal": {
+      "title": "EmailProposal",
+      "description": "Gemini AI-extracted actionable proposal from correspondence submitted to AI Inbox.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inboxEmail": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "sender": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "receivedAt": { "type": "string", "maxLength": 32 },
+        "proposedSummary": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "urgency": { "type": "string", "enum": ["Normal", "High", "Urgent"] },
+        "suggestedDeadline": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["Pending", "Imported", "Dismissed"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "workspaceTag": { "type": "string", "enum": ["spm_niwas"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "inboxEmail", "sender", "subject", "receivedAt", "proposedSummary", "urgency", "suggestedDeadline", "status", "createdBy", "workspaceTag", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/WorkspaceUser" },
+      "description": "Registered workspace users with PII email isolation and role permissions."
+    },
+    "/directory/{memberId}": {
+      "schema": { "$ref": "#/entities/DirectoryMember" },
+      "description": "Non-PII workspace member directory for Nodal, Reporting, and Member selection."
+    },
+    "/items/{itemId}": {
+      "schema": { "$ref": "#/entities/PortalItem" },
+      "description": "Workspace Projects, Tasks, and Tasklets with bounded nested documents, updates, and sub-tasks."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSetting" },
+      "description": "Workspace configuration documents (emailConfig, driveConfig, emailTemplates)."
+    },
+    "/emailLogs/{logId}": {
+      "schema": { "$ref": "#/entities/EmailLog" },
+      "description": "Chronological outbound email dispatch log."
+    },
+    "/emailProposals/{proposalId}": {
+      "schema": { "$ref": "#/entities/EmailProposal" },
+      "description": "AI-triaged email action proposals awaiting Admin import or dismissal."
+    }
+  }
+}

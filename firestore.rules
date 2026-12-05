@@ -1,0 +1,478 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Core Auth & Identity Helpers
+    // ---------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function userEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function myEmailDocId() {
+      return userEmailLower().replace('[^a-z0-9]', '_');
+    }
+
+    function isBootstrapSuperAdmin() {
+      return isVerified() && userEmailLower() == 'director@spmniwas.in';
+    }
+
+    function myUserDocExists() {
+      return isVerified() && exists(/databases/$(database)/documents/users/$(myEmailDocId()));
+    }
+
+    function myUserData() {
+      return get(/databases/$(database)/documents/users/$(myEmailDocId())).data;
+    }
+
+    function isWorkspaceMember() {
+      return isBootstrapSuperAdmin() || myUserDocExists();
+    }
+
+    function isSuperAdmin() {
+      return isBootstrapSuperAdmin() || (myUserDocExists() && myUserData().role == 'Super Admin');
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || (myUserDocExists() && myUserData().role == 'Admin');
+    }
+
+    function canUseTasklets() {
+      return isAdmin() || (myUserDocExists() && myUserData().taskletEnabled == true);
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprints (Anti-Update-Gap)
+    // ---------------------------------------------------------
+    function isValidWorkspaceUser(data) {
+      return data.keys().hasAll([
+          'id', 'uid', 'name', 'email', 'emailLower', 'role',
+          'taskletEnabled', 'lastLogin', 'lastActive', 'usageHoursLast30Days',
+          'workspaceTag', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uid', 'name', 'email', 'emailLower', 'role',
+          'taskletEnabled', 'lastLogin', 'lastActive', 'usageHoursLast30Days',
+          'workspaceTag', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.uid is string && data.uid.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && data.emailLower is string && data.emailLower.size() >= 3 && data.emailLower.size() <= 180
+        && data.role in ['Super Admin', 'Admin', 'User']
+        && data.taskletEnabled is bool
+        && data.lastLogin is string && data.lastLogin.size() <= 32
+        && data.lastActive is string && data.lastActive.size() <= 32
+        && (data.usageHoursLast30Days is int || data.usageHoursLast30Days is float)
+        && data.usageHoursLast30Days >= 0 && data.usageHoursLast30Days <= 10000
+        && data.workspaceTag == 'spm_niwas'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDirectoryMember(data) {
+      return data.keys().hasAll(['id', 'name', 'role', 'taskletEnabled', 'workspaceTag', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'role', 'taskletEnabled', 'workspaceTag', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.role in ['Super Admin', 'Admin', 'User']
+        && data.taskletEnabled is bool
+        && data.workspaceTag == 'spm_niwas'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPortalItem(data) {
+      return data.keys().hasAll([
+          'id', 'type', 'status', 'title', 'description',
+          'nodalId', 'reportingUserId', 'memberIds',
+          'dueDate', 'deadlineTime', 'createdDate', 'lastChanged', 'abandonReason',
+          'documents', 'updates', 'subTasks', 'timelineActivities', 'history',
+          'createdBy', 'createdByName', 'workspaceTag', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'type', 'status', 'title', 'description',
+          'nodalId', 'reportingUserId', 'memberIds',
+          'dueDate', 'deadlineTime', 'createdDate', 'lastChanged', 'abandonReason',
+          'documents', 'updates', 'subTasks', 'timelineActivities', 'history',
+          'createdBy', 'createdByName', 'workspaceTag', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.type in ['Project', 'Task', 'Tasklet']
+        && data.status in ['Active', 'Completed', 'Abandoned', 'Closed']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && data.description is string && data.description.size() <= 8000
+        && data.nodalId is string && data.nodalId.size() <= 128
+        && data.reportingUserId is string && data.reportingUserId.size() <= 128
+        && data.memberIds is list && data.memberIds.size() <= 25
+        && (data.memberIds.size() == 0 || data.memberIds[0] is string)
+        && data.dueDate is string && data.dueDate.size() <= 32
+        && data.deadlineTime is string && data.deadlineTime.size() <= 16
+        && data.createdDate is string && data.createdDate.size() <= 32
+        && data.lastChanged is string && data.lastChanged.size() <= 32
+        && data.abandonReason is string && data.abandonReason.size() <= 600
+        && data.documents is list && data.documents.size() <= 25
+        && (data.documents.size() == 0 || data.documents[0] is map)
+        && data.updates is list && data.updates.size() <= 50
+        && (data.updates.size() == 0 || data.updates[0] is map)
+        && data.subTasks is list && data.subTasks.size() <= 50
+        && (data.subTasks.size() == 0 || data.subTasks[0] is map)
+        && data.timelineActivities is list && data.timelineActivities.size() <= 50
+        && (data.timelineActivities.size() == 0 || data.timelineActivities[0] is map)
+        && data.history is list && data.history.size() <= 100
+        && (data.history.size() == 0 || data.history[0] is map)
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdByName is string && data.createdByName.size() <= 120
+        && data.workspaceTag == 'spm_niwas'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmailConfigSetting(data) {
+      return data.keys().hasAll(['id', 'webAppUrl', 'secretKey', 'senderName', 'connectedInboxes', 'workspaceTag', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'webAppUrl', 'secretKey', 'senderName', 'connectedInboxes', 'workspaceTag', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.id == 'emailConfig'
+        && data.webAppUrl is string && data.webAppUrl.size() <= 500
+        && data.secretKey is string && data.secretKey.size() <= 200
+        && data.senderName is string && data.senderName.size() <= 120
+        && data.connectedInboxes is list && data.connectedInboxes.size() <= 20
+        && (data.connectedInboxes.size() == 0 || data.connectedInboxes[0] is map)
+        && data.workspaceTag == 'spm_niwas'
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDriveConfigSetting(data) {
+      return data.keys().hasAll(['id', 'sharedFolderId', 'sharedFolderName', 'workspaceTag', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'sharedFolderId', 'sharedFolderName', 'workspaceTag', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.id == 'driveConfig'
+        && data.sharedFolderId is string && data.sharedFolderId.size() <= 160
+        && data.sharedFolderName is string && data.sharedFolderName.size() <= 200
+        && data.workspaceTag == 'spm_niwas'
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmailTemplatesSetting(data) {
+      return data.keys().hasAll(['id', 'templates', 'workspaceTag', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'templates', 'workspaceTag', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.id == 'emailTemplates'
+        && data.templates is list && data.templates.size() <= 40
+        && (data.templates.size() == 0 || data.templates[0] is map)
+        && data.workspaceTag == 'spm_niwas'
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmailLog(data) {
+      return data.keys().hasAll(['id', 'to', 'subject', 'status', 'errorDetail', 'sentAtLabel', 'triggeredBy', 'workspaceTag', 'createdAt'])
+        && data.keys().hasOnly(['id', 'to', 'subject', 'status', 'errorDetail', 'sentAtLabel', 'triggeredBy', 'workspaceTag', 'createdAt'])
+        && isValidId(data.id)
+        && data.to is string && data.to.size() >= 3 && data.to.size() <= 180
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 240
+        && data.status in ['Dispatched', 'Failed']
+        && data.errorDetail is string && data.errorDetail.size() <= 500
+        && data.sentAtLabel is string && data.sentAtLabel.size() <= 32
+        && data.triggeredBy is string && data.triggeredBy.size() >= 1 && data.triggeredBy.size() <= 128
+        && data.workspaceTag == 'spm_niwas'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEmailProposal(data) {
+      return data.keys().hasAll(['id', 'inboxEmail', 'sender', 'subject', 'receivedAt', 'proposedSummary', 'urgency', 'suggestedDeadline', 'status', 'createdBy', 'workspaceTag', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'inboxEmail', 'sender', 'subject', 'receivedAt', 'proposedSummary', 'urgency', 'suggestedDeadline', 'status', 'createdBy', 'workspaceTag', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.inboxEmail is string && data.inboxEmail.size() >= 3 && data.inboxEmail.size() <= 180
+        && data.sender is string && data.sender.size() >= 1 && data.sender.size() <= 180
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 240
+        && data.receivedAt is string && data.receivedAt.size() <= 32
+        && data.proposedSummary is string && data.proposedSummary.size() >= 1 && data.proposedSummary.size() <= 1200
+        && data.urgency in ['Normal', 'High', 'Urgent']
+        && data.suggestedDeadline is string && data.suggestedDeadline.size() <= 32
+        && data.status in ['Pending', 'Imported', 'Dismissed']
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.workspaceTag == 'spm_niwas'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // 1. Users Collection (PII Isolated)
+    // ---------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (userId == myEmailDocId() || isAdmin());
+      allow list: if isVerified() && isAdmin() && resource.data.workspaceTag == 'spm_niwas';
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isValidWorkspaceUser(incoming())
+        && incoming().id == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrapSuperAdmin() && userId == myEmailDocId() && incoming().role == 'Super Admin' && incoming().uid == request.auth.uid)
+          ||
+          (isAdmin() && incoming().role in ['Admin', 'User'])
+        );
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidWorkspaceUser(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().workspaceTag == existing().workspaceTag
+        && incoming().updatedAt == request.time
+        && (
+          (isSuperAdmin()
+            && (userId != myEmailDocId() || incoming().role == 'Super Admin')
+            && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'name', 'email', 'emailLower', 'role', 'taskletEnabled', 'lastLogin', 'lastActive', 'usageHoursLast30Days', 'updatedAt']))
+          ||
+          (isAdmin()
+            && existing().role != 'Super Admin'
+            && incoming().role in ['Admin', 'User']
+            && incoming().taskletEnabled == existing().taskletEnabled
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'emailLower', 'role', 'updatedAt']))
+          ||
+          (userId == myEmailDocId()
+            && (existing().uid == '' || incoming().uid == existing().uid)
+            && incoming().uid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'lastLogin', 'lastActive', 'usageHoursLast30Days', 'updatedAt']))
+        );
+
+      allow delete: if isVerified()
+        && isValidId(userId)
+        && existing().role != 'Super Admin'
+        && isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // 2. Directory Collection (Non-PII team lookup)
+    // ---------------------------------------------------------
+    match /directory/{memberId} {
+      allow get: if isVerified() && isValidId(memberId) && isWorkspaceMember();
+      allow list: if isVerified() && isWorkspaceMember() && resource.data.workspaceTag == 'spm_niwas';
+
+      allow create: if isVerified()
+        && isValidId(memberId)
+        && isValidDirectoryMember(incoming())
+        && incoming().id == memberId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrapSuperAdmin() && memberId == myEmailDocId() && incoming().role == 'Super Admin')
+          || (isAdmin() && incoming().role in ['Admin', 'User'])
+        );
+
+      allow update: if isVerified()
+        && isValidId(memberId)
+        && isValidDirectoryMember(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().workspaceTag == existing().workspaceTag
+        && incoming().updatedAt == request.time
+        && (
+          (isSuperAdmin()
+            && (memberId != myEmailDocId() || incoming().role == 'Super Admin')
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'taskletEnabled', 'updatedAt']))
+          ||
+          (isAdmin()
+            && existing().role != 'Super Admin'
+            && incoming().role in ['Admin', 'User']
+            && incoming().taskletEnabled == existing().taskletEnabled
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'updatedAt']))
+        );
+
+      allow delete: if isVerified()
+        && isValidId(memberId)
+        && existing().role != 'Super Admin'
+        && isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // 3. Portal Items (Projects, Tasks, Tasklets)
+    // ---------------------------------------------------------
+    match /items/{itemId} {
+      allow get: if isVerified()
+        && isValidId(itemId)
+        && isWorkspaceMember()
+        && (resource.data.type != 'Tasklet' || canUseTasklets());
+
+      allow list: if isVerified()
+        && isWorkspaceMember()
+        && resource.data.workspaceTag == 'spm_niwas'
+        && (resource.data.type != 'Tasklet' || canUseTasklets());
+
+      allow create: if isVerified()
+        && isValidId(itemId)
+        && isValidPortalItem(incoming())
+        && incoming().id == itemId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isWorkspaceMember()
+        && (
+          (incoming().type in ['Project', 'Task'] && isAdmin())
+          || (incoming().type == 'Tasklet' && canUseTasklets())
+        );
+
+      allow update: if isVerified()
+        && isValidId(itemId)
+        && isValidPortalItem(incoming())
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().workspaceTag == existing().workspaceTag
+        && incoming().updatedAt == request.time
+        && isWorkspaceMember()
+        && (
+          (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'type', 'status', 'title', 'description', 'nodalId', 'reportingUserId', 'memberIds',
+              'dueDate', 'deadlineTime', 'lastChanged', 'abandonReason',
+              'documents', 'updates', 'subTasks', 'timelineActivities', 'history', 'updatedAt'
+            ]))
+          ||
+          (existing().type == 'Tasklet'
+            && incoming().type == 'Tasklet'
+            && canUseTasklets()
+            && existing().status == 'Active'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'title', 'description', 'dueDate', 'deadlineTime', 'lastChanged', 'abandonReason', 'history', 'updatedAt'
+            ]))
+          ||
+          (existing().type in ['Project', 'Task']
+            && incoming().type == existing().type
+            && existing().status == 'Active'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'title', 'description', 'dueDate', 'lastChanged', 'abandonReason',
+              'documents', 'updates', 'subTasks', 'timelineActivities', 'history', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isVerified()
+        && isValidId(itemId)
+        && isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // 4. Settings (Email Config, Drive Config, Email Templates)
+    // ---------------------------------------------------------
+    match /settings/{settingId} {
+      allow get: if isVerified() && isValidId(settingId) && (
+        (settingId == 'driveConfig' && isWorkspaceMember())
+        || (settingId in ['emailConfig', 'emailTemplates'] && isAdmin())
+      );
+
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidId(settingId)
+        && isAdmin()
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (settingId == 'emailConfig' && isValidEmailConfigSetting(incoming()))
+          || (settingId == 'driveConfig' && isValidDriveConfigSetting(incoming()))
+          || (settingId == 'emailTemplates' && isValidEmailTemplatesSetting(incoming()))
+        );
+
+      allow update: if isVerified()
+        && isValidId(settingId)
+        && isAdmin()
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().workspaceTag == existing().workspaceTag
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (
+          (settingId == 'emailConfig' && isValidEmailConfigSetting(incoming()))
+          || (settingId == 'driveConfig' && isValidDriveConfigSetting(incoming()))
+          || (settingId == 'emailTemplates' && isValidEmailTemplatesSetting(incoming()))
+        );
+
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------
+    // 5. Email Logs
+    // ---------------------------------------------------------
+    match /emailLogs/{logId} {
+      allow get: if isVerified() && isValidId(logId) && isAdmin();
+      allow list: if isVerified() && isAdmin() && resource.data.workspaceTag == 'spm_niwas';
+
+      allow create: if isVerified()
+        && isValidId(logId)
+        && isValidEmailLog(incoming())
+        && incoming().id == logId
+        && incoming().triggeredBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && isWorkspaceMember();
+
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(logId) && isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // 6. Email Proposals (AI Inbox)
+    // ---------------------------------------------------------
+    match /emailProposals/{proposalId} {
+      allow get: if isVerified() && isValidId(proposalId) && isAdmin();
+      allow list: if isVerified() && isAdmin() && resource.data.workspaceTag == 'spm_niwas';
+
+      allow create: if isVerified()
+        && isValidId(proposalId)
+        && isValidEmailProposal(incoming())
+        && incoming().id == proposalId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isVerified()
+        && isValidId(proposalId)
+        && isValidEmailProposal(incoming())
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().workspaceTag == existing().workspaceTag
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'proposedSummary', 'urgency', 'suggestedDeadline', 'updatedAt']);
+
+      allow delete: if isVerified() && isValidId(proposalId) && isAdmin();
+    }
+  }
+}
